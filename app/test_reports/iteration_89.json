@@ -1,0 +1,70 @@
+{
+  "summary": "Collection Slug Mapping Fix - ALL TESTS PASSED (19/19). Verified: URL slug 'lumiarc' correctly maps to DB slug 'lumi-arc' at all 3 layers (FamilyListingPage.js, PIMFamilyBridge.js, search_router.py). All family pages load correctly with product data.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_collection_slug_mapping_iteration89.py",
+    "/app/test_reports/pytest/pytest_collection_slug_mapping_iteration89.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [],
+  "updated_files": ["/app/backend/tests/test_collection_slug_mapping_iteration89.py"],
+  "success_rate": {"backend": "100% (19/19 tests passed)", "frontend": "100%"},
+  "seed_data_creation": "None",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Collection slug mapping fix is fully functional. URL slug 'lumiarc' correctly maps to DB slug 'lumi-arc'. All family pages (/lumiarc/hawk, /lumiarc/foco, /lumiarc/linto, /lumiarc/nextron, /lumi-indoor/rayos, /lumi-indoor/hira, /lumi-indoor/duna) load correctly. Collection listing pages work after removing duplicate mapping from ProductListingShell.js. /systems/ilume-dim regression check passed.",
+  "tests_executed": {
+    "backend_api_tests": {
+      "test_hawk_with_lumiarc_url_slug": "PASS - GET /api/search/family/hawk?collection=lumiarc returns 200 with HAWK data",
+      "test_hawk_with_lumi_arc_db_slug": "PASS - GET /api/search/family/hawk?collection=lumi-arc returns 200 (DB slug also works)",
+      "test_foco_without_collection_param": "PASS - GET /api/search/family/foco returns 200 (auto-resolves)",
+      "test_linto_with_lumiarc_slug": "PASS - GET /api/search/family/linto?collection=lumiarc returns 200",
+      "test_nextron_with_lumiarc_slug": "PASS - GET /api/search/family/nextron?collection=lumiarc returns 200",
+      "test_rayos_family": "PASS - GET /api/search/family/rayos?collection=lumi-indoor returns 200",
+      "test_hira_family": "PASS - GET /api/search/family/hira?collection=lumi-indoor returns 200",
+      "test_duna_family": "PASS - GET /api/search/family/duna?collection=lumi-indoor returns 200",
+      "test_lumiarc_collection_products": "PASS - GET /api/search/products?collection=lumi-arc returns products",
+      "test_lumi_indoor_collection_products": "PASS - GET /api/search/products?collection=lumi-indoor returns products"
+    },
+    "frontend_page_tests": {
+      "test_lumiarc_hawk_page_loads": "PASS - /lumiarc/hawk returns 200",
+      "test_lumiarc_foco_page_loads": "PASS - /lumiarc/foco returns 200",
+      "test_lumiarc_collection_page_loads": "PASS - /lumiarc returns 200",
+      "test_lumi_indoor_rayos_page_loads": "PASS - /lumi-indoor/rayos returns 200",
+      "test_lumi_indoor_collection_page_loads": "PASS - /lumi-indoor returns 200",
+      "test_systems_ilume_dim_page_loads": "PASS - /systems/ilume-dim returns 200 (regression check)"
+    },
+    "data_integrity_tests": {
+      "test_hawk_has_204_variants": "PASS - HAWK has >100 variants (actual: 204)",
+      "test_hawk_has_product_image": "PASS - HAWK has primary image",
+      "test_hawk_has_attribute_options": "PASS - HAWK has power and CCT options for configurator"
+    },
+    "playwright_ui_tests": {
+      "lumiarc_hawk_page": "PASS - Family name 'HAWK' displayed, variant table visible, product image visible",
+      "lumiarc_foco_page": "PASS - Family name 'FOCO' displayed",
+      "lumiarc_linto_page": "PASS - Family name 'LINTO' displayed",
+      "lumiarc_nextron_page": "PASS - Family name 'NEXTRON' displayed",
+      "lumi_indoor_rayos_page": "PASS - Family name 'RAYOS' displayed with 632 variants",
+      "lumi_indoor_hira_page": "PASS - Family name 'HIRA' displayed",
+      "lumi_indoor_duna_page": "PASS - Family name 'DUNA' displayed",
+      "lumiarc_collection_page": "PASS - ProductListingShell visible, product grid with 15 products",
+      "lumi_indoor_collection_page": "PASS - ProductListingShell visible, product grid visible",
+      "systems_ilume_dim_page": "PASS - System landing page loads correctly",
+      "homepage_product_navigation": "PASS - Clicking RAYOS card navigates to /lumi-indoor/rayos"
+    }
+  },
+  "fix_verification": {
+    "layer_1_FamilyListingPage": "Line 66 uses getCollectionSlug(collectionParam) to normalize URL slug to DB slug",
+    "layer_2_PIMFamilyBridge": "Line 12 uses getCollectionSlug(collection) to map collection",
+    "layer_3_search_router": "Lines 20-29 define _COLLECTION_SLUG_MAP and _normalize_collection() for backend normalization",
+    "centralized_mapping": "productUrl.js contains COLLECTION_MAPPING with 'lumiarc': 'lumi-arc' entry"
+  }
+}

@@ -1,0 +1,102 @@
+======================================================================
+LUMI VILLE COLLECTION - COMPREHENSIVE IMPORT
+======================================================================
+
+Reading LUMI VILLE Excel file...
+Total products in file: 732
+After removing disabled: 732 rows
+After removing duplicate SKUs: 691 rows
+
+======================================================================
+PHASE 1: VARIANT DETECTION
+======================================================================
+
+Found 155 base codes with multiple variants
+Total variant products: 619
+Single products: 72
+
+======================================================================
+PHASE 2: PROCESSING LUMI VILLE PRODUCTS
+======================================================================
+
+Processed 50 products...
+Processed 100 products...
+Processed 150 products...
+Processed 200 products...
+
+Processing complete!
+Total processed: 227
+Total variants created: 619
+Total skipped: 0
+
+======================================================================
+PHASE 3: DATABASE INSERTION
+======================================================================
+Inserting 227 LUMI VILLE products...
+✓ Successfully inserted 227 products!
+
+======================================================================
+LUMI VILLE IMPORT STATISTICS
+======================================================================
+
+📊 Technical Data Coverage:
+  Products with Power: 97 (42.7%)
+  Products with Lumens: 90 (39.6%)
+  Products with CCT: 83 (36.6%)
+  Products with CRI: 63 (27.8%)
+  Products with IP Rating: 155 (68.3%)
+  Products with Beam Angle: 72 (31.7%)
+  Bulbs & Lamps (Accessories): 29
+
+🎨 By Application:
+  landscape: 113
+  residential: 75
+  accessory: 29
+  hospitality: 10
+
+🔧 By Mounting Type:
+  wall-mounted: 75
+  pole-mounted: 59
+  accessory: 35
+  ground-inground: 21
+  special-landscape: 17
+  suspended-pendant: 10
+  tree-uplight: 9
+  surface-mounted: 1
+
+📦 By Category:
+  WALL LIGHT: 75
+  GARDEN LIGHT: 34
+  BULBS & LAMPS: 28
+  BOLLARD LIGHT: 25
+  SPECIAL LIGHT: 17
+  PENDANT LIGHT: 10
+  TREE LIGHT: 9
+  HARDSCAPE LIGHT: 9
+  BOUNDARY LIGHT: 6
+  LIGHTING ACCESSORIES: 6
+  INGROUND LIGHT: 5
+  CEILING LIGHT: 1
+  WALL Lamp: 1
+  DECK LIGHT: 1
+
+🏷️  By Series:
+  LONDIS: 11
+  PLAZA: 4
+  HELESTRA: 4
+  TOLIFO: 3
+  SPINGS: 3
+  ACCENT: 3
+  BLOSSOM: 3
+  HELEN: 2
+  HAVIT: 2
+  ARAGON: 2
+  BOXIE: 2
+  JELLY: 1
+  FREYA: 1
+  POP: 1
+  GRAMOS: 1
+
+======================================================================
+✓ LUMI VILLE COMPREHENSIVE IMPORT COMPLETE!
+======================================================================

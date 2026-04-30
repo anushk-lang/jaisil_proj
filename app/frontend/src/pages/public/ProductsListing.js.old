@@ -1,0 +1,260 @@
+import React, { useState, useEffect } from 'react';
+import { useSearchParams, Link } from 'react-router-dom';
+import { Filter, Grid, List, ChevronDown } from 'lucide-react';
+
+export default function ProductsListing() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [viewMode, setViewMode] = useState('grid');
+  const [sortBy, setSortBy] = useState('name');
+  
+  const selectedCategory = searchParams.get('category') || 'all';
+
+  // All categories
+  const categories = [
+    { name: 'All Products', slug: 'all', count: 156 },
+    { name: 'Track Light', slug: 'track-light', count: 18 },
+    { name: 'Spot Light', slug: 'spot-light', count: 24 },
+    { name: 'Down Light', slug: 'down-light', count: 32 },
+    { name: 'Magnetic Light', slug: 'magnetic-light', count: 15 },
+    { name: 'Panel Light', slug: 'panel-light', count: 12 },
+    { name: 'Pendant Light', slug: 'pendant-light', count: 14 },
+    { name: 'Task Light', slug: 'task-light', count: 8 },
+    { name: 'Inground Light', slug: 'inground-light', count: 6 },
+    { name: 'Bollard Light', slug: 'bollard-light', count: 5 },
+    { name: 'Garden Light', slug: 'garden-light', count: 7 },
+    { name: 'Industrial Light', slug: 'industrial-light', count: 10 },
+    { name: 'Wall Washer', slug: 'wall-washer', count: 5 }
+  ];
+
+  // Mock products - in real app, fetch from API based on category
+  const allProducts = [
+    { id: 1, name: 'LUMIINDOOR Track Pro 40W', category: 'track-light', image: '/innovation-led-profile.png', price: 185, power: '40W', cct: '3000K', cri: '90+' },
+    { id: 2, name: 'LUMIINDOOR Spotlight Adjustable', category: 'spot-light', image: '/category-ceiling-spotlights.png', price: 145, power: '25W', cct: '4000K', cri: '95+' },
+    { id: 3, name: 'LUMIINDOOR Recessed Downlight', category: 'down-light', image: '/category-ceiling-luminaires.png', price: 95, power: '18W', cct: '3000K', cri: '90+' },
+    { id: 4, name: 'LUMIINDOOR Magnetic Track System', category: 'magnetic-light', image: '/category-track-spotlights.png', price: 225, power: '30W', cct: '4000K', cri: '90+' },
+    { id: 5, name: 'LUMIINDOOR Panel Light Square', category: 'panel-light', image: '/innovation-collection.png', price: 125, power: '36W', cct: '4000K', cri: '90+' },
+    { id: 6, name: 'LUMIINDOOR Pendant Linear', category: 'pendant-light', image: '/category-profile-systems.png', price: 295, power: '45W', cct: '2700K', cri: '90+' },
+    { id: 7, name: 'LUMIINDOOR Task Desk Light', category: 'task-light', image: '/innovation-collection.png', price: 75, power: '12W', cct: '4000K', cri: '90+' },
+    { id: 8, name: 'LUMIOUTDOOR Inground Round', category: 'inground-light', image: '/category-outdoor-lighting.png', price: 135, power: '15W', cct: '3000K', cri: '80+' },
+    { id: 9, name: 'LUMIOUTDOOR Bollard Modern', category: 'bollard-light', image: '/category-outdoor-lighting.png', price: 245, power: '20W', cct: '3000K', cri: '80+' },
+    { id: 10, name: 'LUMIOUTDOOR Garden Spike', category: 'garden-light', image: '/category-outdoor-lighting.png', price: 115, power: '12W', cct: '2700K', cri: '80+' },
+    { id: 11, name: 'LUMIOUTDOOR Industrial Highbay', category: 'industrial-light', image: '/category-outdoor-lighting.png', price: 385, power: '100W', cct: '5000K', cri: '80+' },
+    { id: 12, name: 'LUMIOUTDOOR Wall Washer Linear', category: 'wall-washer', image: '/category-wallwasher.png', price: 195, power: '24W', cct: '3000K', cri: '90+' }
+  ];
+
+  const filteredProducts = selectedCategory === 'all' 
+    ? allProducts 
+    : allProducts.filter(p => p.category === selectedCategory);
+
+  const sortedProducts = [...filteredProducts].sort((a, b) => {
+    if (sortBy === 'price-low') return a.price - b.price;
+    if (sortBy === 'price-high') return b.price - a.price;
+    return a.name.localeCompare(b.name);
+  });
+
+  const handleCategoryChange = (slug) => {
+    if (slug === 'all') {
+      setSearchParams({});
+    } else {
+      setSearchParams({ category: slug });
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-white pt-[72px]">
+      {/* Hero */}
+      <section className="py-16 bg-gray-50 border-b border-gray-200">
+        <div className="max-w-[1600px] mx-auto px-6">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-xs uppercase tracking-widest text-gray-400 mb-3">LUMIBRIGHT PRODUCTS</p>
+              <h1 className="text-4xl uppercase" style={{fontFamily: 'Satoshi, system-ui', letterSpacing: '-0.015em'}}>
+                <span style={{fontWeight: 400}}>ALL </span>
+                <span style={{fontWeight: 700}}>PRODUCTS</span>
+              </h1>
+            </div>
+            <div className="text-right">
+              <p className="text-sm text-gray-600">
+                {filteredProducts.length} products
+                {selectedCategory !== 'all' && ` in ${categories.find(c => c.slug === selectedCategory)?.name}`}
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div className=\"max-w-[1600px] mx-auto px-6 py-12\">
+        <div className=\"flex gap-8\">
+          {/* Sidebar Filters */}
+          <aside className=\"w-64 flex-shrink-0\">
+            <div className=\"sticky top-24\">
+              <div className=\"flex items-center gap-2 mb-6\">
+                <Filter className=\"w-4 h-4\" />
+                <h3 className=\"text-sm font-semibold uppercase\" style={{letterSpacing: '0.1em'}}>Filters</h3>
+              </div>
+
+              {/* Categories */}
+              <div className=\"mb-8\">
+                <h4 className=\"text-xs uppercase font-semibold mb-3 text-gray-500\" style={{letterSpacing: '0.15em'}}>Category</h4>
+                <ul className=\"space-y-2\">
+                  {categories.map(cat => (
+                    <li key={cat.slug}>
+                      <button
+                        onClick={() => handleCategoryChange(cat.slug)}
+                        className={`w-full text-left text-sm py-1.5 px-3 rounded transition-colors flex items-center justify-between ${
+                          selectedCategory === cat.slug
+                            ? 'bg-black text-white'
+                            : 'text-gray-700 hover:bg-gray-100'
+                        }`}
+                      >
+                        <span>{cat.name}</span>
+                        <span className=\"text-xs opacity-60\">({cat.count})</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              {/* Power Range */}
+              <div className=\"mb-8\">
+                <h4 className=\"text-xs uppercase font-semibold mb-3 text-gray-500\" style={{letterSpacing: '0.15em'}}>Power</h4>
+                <div className=\"space-y-2\">
+                  {['< 15W', '15-30W', '30-50W', '> 50W'].map(range => (
+                    <label key={range} className=\"flex items-center gap-2 text-sm cursor-pointer\">
+                      <input type=\"checkbox\" className=\"w-4 h-4\" />
+                      <span>{range}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              {/* Color Temperature */}
+              <div className=\"mb-8\">
+                <h4 className=\"text-xs uppercase font-semibold mb-3 text-gray-500\" style={{letterSpacing: '0.15em'}}>Color Temperature</h4>
+                <div className=\"space-y-2\">
+                  {['2700K', '3000K', '4000K', '5000K', 'RGB/Tunable'].map(cct => (
+                    <label key={cct} className=\"flex items-center gap-2 text-sm cursor-pointer\">
+                      <input type=\"checkbox\" className=\"w-4 h-4\" />
+                      <span>{cct}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              {/* CRI */}
+              <div>
+                <h4 className=\"text-xs uppercase font-semibold mb-3 text-gray-500\" style={{letterSpacing: '0.15em'}}>CRI</h4>
+                <div className=\"space-y-2\">
+                  {['CRI 80+', 'CRI 90+', 'CRI 95+'].map(cri => (
+                    <label key={cri} className=\"flex items-center gap-2 text-sm cursor-pointer\">
+                      <input type=\"checkbox\" className=\"w-4 h-4\" />
+                      <span>{cri}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </aside>
+
+          {/* Main Content */}
+          <div className=\"flex-1\">
+            {/* Toolbar */}
+            <div className=\"flex items-center justify-between mb-6 pb-4 border-b border-gray-200\">
+              <div className=\"flex items-center gap-2\">
+                <button
+                  onClick={() => setViewMode('grid')}
+                  className={`p-2 ${viewMode === 'grid' ? 'bg-black text-white' : 'bg-gray-100'}`}
+                >
+                  <Grid className=\"w-4 h-4\" />
+                </button>
+                <button
+                  onClick={() => setViewMode('list')}
+                  className={`p-2 ${viewMode === 'list' ? 'bg-black text-white' : 'bg-gray-100'}`}
+                >
+                  <List className=\"w-4 h-4\" />
+                </button>
+              </div>
+
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value)}
+                className=\"px-4 py-2 border border-gray-300 text-sm focus:outline-none focus:border-black\"
+              >
+                <option value=\"name\">Sort by Name</option>
+                <option value=\"price-low\">Price: Low to High</option>
+                <option value=\"price-high\">Price: High to Low</option>
+              </select>
+            </div>
+
+            {/* Products Grid */}
+            {viewMode === 'grid' ? (
+              <div className=\"grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6\">
+                {sortedProducts.map(product => (
+                  <Link
+                    key={product.id}
+                    to={`/products/${product.id}`}
+                    className=\"group bg-white border border-gray-200 hover:border-black transition-all\"
+                  >
+                    <div className=\"aspect-square bg-gray-50 overflow-hidden flex items-center justify-center p-8\">
+                      <img
+                        src={product.image}
+                        alt={product.name}
+                        className=\"w-full h-full object-contain group-hover:scale-105 transition-transform duration-500\"
+                      />
+                    </div>
+                    <div className=\"p-4\">
+                      <h3 className=\"text-sm font-semibold mb-2 group-hover:underline\" style={{fontFamily: 'Satoshi, system-ui'}}>
+                        {product.name}
+                      </h3>
+                      <div className=\"flex gap-3 text-xs text-gray-600 mb-3\">
+                        <span>{product.power}</span>
+                        <span>•</span>
+                        <span>{product.cct}</span>
+                        <span>•</span>
+                        <span>{product.cri}</span>
+                      </div>
+                      <div className=\"flex items-center justify-between\">
+                        <span className=\"text-lg font-bold\" style={{fontFamily: 'Satoshi, system-ui'}}>${product.price}</span>
+                        <span className=\"text-xs uppercase text-gray-500\">View Details →</span>
+                      </div>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            ) : (
+              <div className=\"space-y-4\">
+                {sortedProducts.map(product => (
+                  <Link
+                    key={product.id}
+                    to={`/products/${product.id}`}
+                    className=\"group flex gap-6 bg-white border border-gray-200 hover:border-black transition-all p-6\"
+                  >
+                    <div className=\"w-32 h-32 bg-gray-50 flex-shrink-0 flex items-center justify-center p-4\">
+                      <img src={product.image} alt={product.name} className=\"w-full h-full object-contain\" />
+                    </div>
+                    <div className=\"flex-1\">
+                      <h3 className=\"text-lg font-semibold mb-2 group-hover:underline\" style={{fontFamily: 'Satoshi, system-ui'}}>
+                        {product.name}
+                      </h3>
+                      <div className=\"flex gap-4 text-sm text-gray-600 mb-3\">
+                        <span>{product.power}</span>
+                        <span>•</span>
+                        <span>{product.cct}</span>
+                        <span>•</span>
+                        <span>{product.cri}</span>
+                      </div>
+                    </div>
+                    <div className=\"text-right\">
+                      <div className=\"text-2xl font-bold mb-2\" style={{fontFamily: 'Satoshi, system-ui'}}>${product.price}</div>
+                      <span className=\"text-sm uppercase text-gray-500\">View Details →</span>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,726 @@
+/* LUMIBRIGHT Typography System 2026 - Award-Winning Minimal Aesthetic */
+/* Respects logo's LUMI (thin) → BRIGHT (bold) weight gradient concept */
+/* Design Philosophy: Apple-esque restraint, Swiss-grid discipline, architectural minimalism */
+
+/* Fonts loaded via <link rel="preload"> in index.html — NOT @import (blocks rendering) */
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* Typography - Rule of Two (Display + Body only) */
+    --font-display: 'Satoshi', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial;
+    --font-body: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial;
+    
+    /* Type specifications for hero system */
+    --ls-hero: -0.02em;    /* Dense, expensive feel for H1 */
+    --ls-display: -0.015em;  /* H2-H3 tracking */
+    --ls-body: -0.005em;     /* Body tracking */
+    
+    --lh-hero: 1.02;         /* Tight hero line-height */
+    --lh-display: 1.12;      /* Display line-height */
+    --lh-body: 1.55;         /* Comfort read line-height (1.5-1.6 range) */
+    
+    /* Weight Ladder System (mirrors LUMI→BRIGHT gradient) */
+    --fw-display-hero: 900;  /* Black weight for H1 only */
+    --fw-display: 600;       /* Medium/Semibold for H2-H6 */
+    --fw-body: 400;          /* Regular for body */
+    --fw-body-cta: 500;      /* Medium for functional CTA links only */
+    --fw-thin: 300;          /* Thin weight for mixed headers */
+    --fw-bold: 700;          /* Bold weight for mixed headers */
+    
+    /* LIGHT MODE - Deep Charcoal (not pure black to prevent eye strain) */
+    --background: 0 0% 100%;                    /* Pure white */
+    --foreground: 0 0% 10%;                     /* #1A1A1A Deep charcoal */
+    --card: 0 0% 100%;
+    --card-foreground: 0 0% 10%;
+    --muted: 0 0% 96%;                          /* Subtle gray */
+    --muted-foreground: 0 0% 40%;               /* #666666 - readable gray */
+    --border: 0 0% 90%;                         /* #E6E6E6 - hairline */
+    --input: 0 0% 90%;
+    --primary: 0 0% 10%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 0 0% 96%;
+    --secondary-foreground: 0 0% 10%;
+    --ring: 0 0% 10%;
+    --accent: 34 34% 65%;
+    --accent-foreground: 0 0% 10%;
+    --destructive: 6 72% 46%;
+    --destructive-foreground: 0 0% 100%;
+    --sidebar: 0 0% 10%;
+    --sidebar-foreground: 0 0% 100%;
+    --sidebar-muted: 0 0% 10%;
+    --sidebar-muted-foreground: 0 0% 70%;
+    --sidebar-border: 0 0% 18%;
+    --sidebar-active: 0 0% 100%;
+    --radius: 0.25rem;
+  }
+  
+  .dark {
+    /* DARK MODE - Charcoal background (not pure black) */
+    --background: 0 0% 7%;                      /* #121212 Charcoal, not #000 */
+    --foreground: 0 0% 100%;                    /* Pure white for headlines */
+    --card: 0 0% 12%;
+    --card-foreground: 0 0% 100%;
+    --muted: 0 0% 12%;
+    --muted-foreground: 0 0% 63%;               /* #A0A0A0 - Light gray for body text */
+    --border: 0 0% 18%;                         /* #2A2A2A - Subtle hairline */
+    --input: 0 0% 18%;
+    --primary: 0 0% 100%;
+    --primary-foreground: 0 0% 7%;
+    --secondary: 0 0% 12%;
+    --secondary-foreground: 0 0% 100%;
+    --ring: 0 0% 100%;
+    --accent: 34 34% 65%;
+    --accent-foreground: 0 0% 10%;
+    --sidebar: 0 0% 0%;
+    --sidebar-foreground: 0 0% 100%;
+    --sidebar-muted: 0 0% 10%;
+    --sidebar-muted-foreground: 0 0% 70%;
+    --sidebar-border: 0 0% 18%;
+    --sidebar-active: 0 0% 100%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  
+  body {
+    @apply bg-background text-foreground;
+    font-family: var(--font-body);
+    font-weight: var(--fw-body);
+    letter-spacing: var(--ls-body);
+    line-height: var(--lh-body);
+    font-feature-settings: 'kern' 1, 'liga' 1, 'calt' 1;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    overscroll-behavior-y: contain;
+    scroll-behavior: smooth;
+  }
+
+  /* Safe area support for notched devices (iPhone X+, Dynamic Island) */
+  html {
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+
+  /* Prevent iOS auto-zoom on focused inputs */
+  input, select, textarea {
+    font-size: 16px !important;
+    touch-action: manipulation;
+  }
+
+  /* Buttons - prevent double-tap zoom */
+  button, a, [role="button"] {
+    touch-action: manipulation;
+  }
+  
+  /* Typography Scale - Strict Weight Ladder */
+  h1, .type-hero {
+    font-family: var(--font-display);
+    font-weight: var(--fw-display-hero);  /* Black/900 ONLY */
+    letter-spacing: var(--ls-hero);
+    line-height: var(--lh-hero);
+    font-size: clamp(2rem, 5vw, 3.75rem);  /* 32px mobile min, 60px desktop min */
+  }
+  
+  h2, .type-h2 {
+    font-family: var(--font-display);
+    font-weight: var(--fw-display);  /* Medium/600 */
+    letter-spacing: var(--ls-display);
+    line-height: var(--lh-display);
+    font-size: clamp(1.5rem, 3vw, 2.25rem);  /* 24px → 36px */
+  }
+  
+  h3, .type-h3 {
+    font-family: var(--font-display);
+    font-weight: var(--fw-display);
+    letter-spacing: -0.01em;
+    line-height: 1.2;
+    font-size: clamp(1.25rem, 2vw, 1.625rem);  /* 20px → 26px */
+  }
+  
+  h4, h5, h6 {
+    font-family: var(--font-display);
+    font-weight: var(--fw-display);
+    letter-spacing: -0.01em;
+    line-height: 1.3;
+  }
+  
+  p, .type-body {
+    font-family: var(--font-body);
+    font-weight: var(--fw-body);  /* Regular/400 ONLY */
+    letter-spacing: var(--ls-body);
+    line-height: var(--lh-body);
+    font-size: clamp(1rem, 0.6vw + 0.9rem, 1.125rem);  /* 16px mobile, 18px desktop "comfort read" */
+  }
+  
+  /* NEVER bold body paragraphs - only functional CTA links */
+  a.cta-link, button {
+    font-weight: var(--fw-body-cta);  /* Medium/500 for CTAs only */
+  }
+  
+  small, .type-small {
+    font-family: var(--font-body);
+    font-size: 0.875rem;  /* 14px */
+    line-height: 1.5;
+  }
+  
+  .type-caption {
+    font-family: var(--font-body);
+    font-size: 0.8125rem;  /* 13px */
+    line-height: 1.45;
+    letter-spacing: 0.01em;
+  }
+  
+  .type-kicker {
+    font-family: var(--font-body);
+    font-size: 0.75rem;  /* 12px */
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.14em;
+  }
+  
+  /* Selection styling */
+  ::selection {
+    background: rgba(26, 26, 26, 0.12);
+  }
+  
+  .dark ::selection {
+    background: rgba(255, 255, 255, 0.18);
+  }
+}
+
+/* Typography System - Ultra-minimal */
+.font-display {
+  font-family: 'Montserrat', ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: -0.02em;
+  font-weight: 600;
+}
+
+.font-body {
+  font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
+}
+
+.font-mono {
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  letter-spacing: -0.01em;
+}
+
+.font-editorial {
+  font-family: 'Instrument Serif', ui-serif, Georgia, serif;
+}
+
+/* Clean minimal card - no borders, subtle shadows only */
+.minimal-card {
+  @apply bg-card;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.04);
+  transition: box-shadow 0.2s ease-out, transform 0.2s ease-out;
+}
+
+.minimal-card:hover {
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
+  transform: translateY(-2px);
+}
+
+/* Minimal button - thin borders, uppercase tracking */
+.minimal-button {
+  @apply border border-current px-12 py-4 text-sm uppercase tracking-[0.14em];
+  font-weight: 500;
+  transition: background-color 0.2s ease-out, color 0.2s ease-out;
+}
+
+.minimal-button:hover {
+  @apply bg-foreground text-background;
+}
+
+/* Swiss grid system */
+.swiss-grid {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 2rem;
+}
+
+@media (max-width: 768px) {
+  .swiss-grid {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 1rem;
+  }
+}
+
+/* Remove all gradients - minimal aesthetic */
+.no-gradients * {
+  background-image: none !important;
+}
+
+/* Custom scrollbar - ultra-minimal */
+::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: hsl(var(--muted-foreground));
+  border-radius: 0;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: hsl(var(--foreground));
+}
+
+/* Firefox scrollbar */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: hsl(var(--muted-foreground)) transparent;
+}
+
+/* Smooth scroll — respect user preferences */
+html {
+  scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+}
+
+/* IMPORTANT: Do NOT use these anti-patterns */
+/* ❌ DO NOT use Montserrat anywhere */
+/* ❌ DO NOT set body font-weight > 500 */
+/* ❌ DO NOT use text-align:center globally */
+/* ❌ DO NOT use universal transitions (transition: all) */
+
+/* Micro-interactions - Motion should feel like light: soft, subtle, never bouncy */
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.36s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+
+/* Link hover - underline thickness transition */
+a:not(.no-underline) {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+  transition: text-decoration-thickness 0.2s ease, color 0.2s ease;
+}
+
+a:not(.no-underline):hover {
+  text-decoration-thickness: 2px;
+}
+
+/* Button/Card hover - subtle box-shadow transition */
+button, .card {
+  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+button:active {
+  transform: scale(0.98);
+}
+
+.card:hover {
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.08);
+}
+
+ 
+
+/* Whitespace & Rhythm - "Whitespace is part of the typography" */
+.reading-width {
+  max-width: 72ch;  /* Comfortable reading measure */
+}
+
+.section-spacing {
+  padding-top: 3rem;    /* py-12 mobile */
+  padding-bottom: 3rem;
+}
+
+@media (min-width: 768px) {
+  .section-spacing {
+    padding-top: 5rem;  /* py-20 desktop */
+    padding-bottom: 5rem;
+  }
+}
+
+ 
+
+
+/* ========================================
+   LUMIBRIGHT DESIGN SYSTEM - MIXED WEIGHT TYPOGRAPHY
+   ======================================== */
+
+/* Mixed Weight Headers (HALF thin + HALF bold) */
+.heading-mixed {
+  font-family: var(--font-display);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.heading-mixed .thin {
+  font-weight: var(--fw-thin);
+}
+
+.heading-mixed .bold {
+  font-weight: var(--fw-bold);
+}
+
+/* Two-word captions style */
+.caption-two-word {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  font-weight: var(--fw-body-cta);
+  color: hsl(var(--muted-foreground));
+}
+
+/* ========================================
+   ARCHITECTURAL LIGHTING HOVER EFFECTS
+   ======================================== */
+
+/* Icon card with sophisticated lighting effect */
+.icon-card {
+  position: relative;
+  background: hsl(var(--card));
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius);
+  overflow: hidden;
+  transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+  cursor: pointer;
+  height: 180px; /* Fixed smaller height */
+}
+
+.icon-card:hover {
+  border-color: hsl(var(--accent));
+  box-shadow: 
+    0 0 20px rgba(34, 34, 34, 0.05),
+    0 0 40px rgba(34, 34, 34, 0.03),
+    inset 0 0 60px rgba(218, 179, 122, 0.08);
+  transform: translateY(-2px);
+}
+
+/* Icon container with glow effect */
+.icon-container {
+  position: relative;
+  width: 100%;
+  height: 120px; /* Smaller icon area */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, hsl(var(--muted)) 0%, hsl(var(--card)) 100%);
+  transition: all 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.icon-card:hover .icon-container {
+  background: linear-gradient(
+    135deg, 
+    hsl(var(--accent) / 0.12) 0%, 
+    hsl(var(--accent) / 0.05) 50%,
+    hsl(var(--muted)) 100%
+  );
+}
+
+/* Icon image with luminous glow */
+.icon-image {
+  width: 60%; /* Smaller icon */
+  height: 60%;
+  object-fit: contain;
+  filter: brightness(0) invert(0.4);
+  transition: all 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.icon-card:hover .icon-image {
+  filter: brightness(0) invert(0.2);
+  transform: scale(1.08);
+  drop-shadow: 0 0 20px rgba(218, 179, 122, 0.4);
+}
+
+/* Light beam scan animation */
+.icon-container::before {
+  content: '';
+  position: absolute;
+  top: -50%;
+  left: -100%;
+  width: 100%;
+  height: 200%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(218, 179, 122, 0.15) 50%,
+    transparent 100%
+  );
+  transform: skewX(-20deg);
+  transition: left 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.icon-card:hover .icon-container::before {
+  left: 200%;
+}
+
+/* Radial glow pulse on hover */
+.icon-container::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 0;
+  height: 0;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(218, 179, 122, 0.3) 0%,
+    rgba(218, 179, 122, 0.1) 40%,
+    transparent 70%
+  );
+  transform: translate(-50%, -50%);
+  opacity: 0;
+  transition: all 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.icon-card:hover .icon-container::after {
+  width: 150%;
+  height: 150%;
+  opacity: 1;
+}
+
+/* Card content with accent color transition */
+.icon-card-content {
+  padding: 0.75rem; /* Smaller padding */
+  background: hsl(var(--card));
+  transition: all 0.3s ease;
+}
+
+.icon-card:hover .icon-card-content {
+  background: linear-gradient(
+    to top,
+    hsl(var(--card)),
+    hsl(var(--accent) / 0.03)
+  );
+}
+
+.icon-card-title {
+  font-family: var(--font-display);
+  font-weight: var(--fw-display);
+  font-size: 0.875rem; /* Smaller text */
+  color: hsl(var(--foreground));
+  margin-bottom: 0.25rem;
+  transition: color 0.3s ease;
+}
+
+.icon-card:hover .icon-card-title {
+  color: hsl(var(--accent));
+}
+
+.icon-card-count {
+  font-size: 0.7rem; /* Smaller count text */
+  font-weight: var(--fw-body-cta);
+  color: hsl(var(--accent));
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  transition: all 0.3s ease;
+}
+
+.icon-card:hover .icon-card-count {
+  gap: 0.625rem;
+}
+
+.icon-card-arrow {
+  transition: transform 0.3s ease;
+}
+
+.icon-card:hover .icon-card-arrow {
+  transform: translateX(4px);
+}
+
+/* Accessibility: reduce motion for users who prefer it */
+@media (prefers-reduced-motion: reduce) {
+  .icon-card,
+  .icon-container,
+  .icon-image,
+  .icon-container::before,
+  .icon-container::after,
+  .icon-card-content,
+  .icon-card-title,
+  .icon-card-count,
+  .icon-card-arrow {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+
+/* ═══════════════════════════════
+   CONFIGURATOR — Premium Styles
+   ═══════════════════════════════ */
+@keyframes cfg-fade-up {
+  from { opacity: 0; transform: translateY(16px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes cfg-pulse-border {
+  0%, 100% { border-color: #C4A265; }
+  50%      { border-color: #E6E6E6; }
+}
+@keyframes cfg-scan-line {
+  0%   { top: 0; }
+  100% { top: 100%; }
+}
+.cfg-step-enter {
+  animation: cfg-fade-up 0.4s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.cfg-card-hover {
+  transition: transform 0.3s ease, box-shadow 0.3s ease;
+}
+.cfg-card-hover:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 12px 40px rgba(0,0,0,0.07);
+}
+.cfg-img-zoom {
+  transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.cfg-img-zoom:hover {
+  transform: scale(1.06);
+}
+.cfg-upload-zone {
+  border: 2px dashed #E6E6E6;
+  transition: border-color 0.3s ease, background-color 0.3s ease;
+  background: rgba(245,245,245,0.3);
+}
+.cfg-upload-zone:hover,
+.cfg-upload-zone.dragging {
+  border-color: #C4A265;
+  background: rgba(196,162,101,0.04);
+}
+.cfg-scan-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(255,255,255,0.85);
+  backdrop-filter: blur(4px);
+}
+.cfg-scan-line {
+  position: absolute;
+  left: 0; right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, transparent, #C4A265, transparent);
+  animation: cfg-scan-line 2s ease-in-out infinite alternate;
+}
+.cfg-glass-bar {
+  background: rgba(255,255,255,0.82);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+.cfg-gauge-track {
+  height: 6px;
+  background: #E6E6E6;
+  border-radius: 3px;
+  overflow: hidden;
+}
+.cfg-gauge-fill {
+  height: 100%;
+  background: #C4A265;
+  border-radius: 3px;
+  transition: width 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.cfg-bom-row:nth-child(even) {
+  background: rgba(245,245,245,0.5);
+}
+
+/* ─── Magnetic Snap Animation ─── */
+@keyframes cfg-magnetic-snap {
+  0% { transform: scale(0) rotate(-180deg); opacity: 0; }
+  60% { transform: scale(1.2) rotate(0deg); opacity: 1; }
+  80% { transform: scale(0.9); }
+  100% { transform: scale(1); opacity: 1; }
+}
+.cfg-magnetic-snap {
+  animation: cfg-magnetic-snap 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+/* ─── Magnetic Attach (fixtures snap to track) ─── */
+@keyframes cfg-magnetic-pull {
+  0% { opacity: 0; transform: translateY(-12px); }
+  70% { opacity: 1; transform: translateY(2px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+.cfg-magnetic-attach {
+  animation: cfg-magnetic-pull 0.4s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.cfg-fixture-group {
+  transition: filter 0.3s ease;
+}
+.cfg-fixture-group:hover {
+  filter: drop-shadow(0 2px 8px rgba(196,162,101,0.3));
+}
+
+/* ─── Light Cone Pulse ─── */
+@keyframes cfg-light-pulse {
+  0%, 100% { opacity: 0.9; }
+  50% { opacity: 0.6; }
+}
+.cfg-light-cone {
+  animation: cfg-light-pulse 3s ease-in-out infinite;
+}
+
+/* ─── Power Indicator Glow ─── */
+@keyframes cfg-power-glow {
+  0%, 100% { r: 1.5; opacity: 1; }
+  50% { r: 3; opacity: 0.5; }
+}
+.cfg-power-glow {
+  animation: cfg-power-glow 2s ease-in-out infinite;
+}
+
+/* ─── Perspective / 3D tilt for visualizer ─── */
+.cfg-perspective-view {
+  perspective: 900px;
+}
+.cfg-perspective-view svg {
+  transform: rotateX(22deg) scale(0.95) !important;
+  transform-origin: center 60%;
+  transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* ─── Dim Slider Styling ─── */
+.cfg-dim-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #C4A265;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(196,162,101,0.3);
+  border: 2px solid white;
+}
+.cfg-dim-slider::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #C4A265;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(196,162,101,0.3);
+  border: 2px solid white;
+}
+
+
+/* ─── PDF Viewer: Hide Download, Print, Open File buttons ─── */
+[data-testid="get-file__download-button"],
+[data-testid="print__button"],
+[data-testid="open__button"] {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+  overflow: hidden !important;
+  pointer-events: none !important;
+  position: absolute !important;
+  left: -9999px !important;
+}

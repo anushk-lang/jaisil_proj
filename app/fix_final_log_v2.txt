@@ -1,0 +1,22 @@
+==========================================================================================
+FINAL DEFINITIVE MOUNTING FIX - Base Code Matching
+==========================================================================================
+
+[STEP 1] Building base_code→mounting map from Excel...
+  Reading lumibright_items_erp_file.xlsx: 38311 rows
+  Reading lumiarc_erp_items_list.xlsx: 389 rows
+  Reading lumibrick_erp_item_list.xlsx: 587 rows
+  Reading lumideco_products.xlsx: 1786 rows
+  Reading lumiflex_products.xlsx: 1797 rows
+  Reading lumipro_erp_items_list.xlsx: 1365 rows
+  Reading lumiville_erp_items_list.xlsx: 732 rows
+  ✓ Mapped 3280 base codes with explicit mounting
+  ✓ Mapped 5119 base codes with category
+
+[STEP 2] Updating PARENT products...
+  ✓ Updated 0 parent products
+    - 0 from Excel
+    - 0 from category defaults
+  ! 0 parents skipped
+
+[STEP 3] Updating VARIANT products (inherit from parent)...

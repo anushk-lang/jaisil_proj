@@ -1,0 +1,3103 @@
+from fastapi import FastAPI, APIRouter, HTTPException, Depends, BackgroundTasks
+from fastapi.responses import JSONResponse
+from dotenv import load_dotenv
+from starlette.middleware.cors import CORSMiddleware
+from motor.motor_asyncio import AsyncIOMotorClient
+import os
+import logging
+from fastapi.responses import StreamingResponse
+from io import BytesIO
+from reportlab.lib.pagesizes import letter, A4
+from reportlab.lib import colors as rl_colors
+from reportlab.lib.units import inch
+from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer, Image as RLImage
+from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+from reportlab.lib.enums import TA_LEFT, TA_CENTER, TA_RIGHT
+from pydantic import BaseModel
+
+from pathlib import Path
+from typing import List, Optional
+import uuid
+from datetime import datetime, timezone
+import asyncio
+import hashlib
+
+ROOT_DIR = Path(__file__).parent
+load_dotenv(ROOT_DIR / '.env')
+
+# MongoDB connection
+mongo_url = os.environ['MONGO_URL']
+client = AsyncIOMotorClient(mongo_url)
+db = client[os.environ.get('DB_NAME', 'lumibright_cms')]
+
+# Import modules
+from auth import LoginRequest, TokenResponse, hash_password, verify_password, create_access_token, get_current_user
+from models import (
+    ProductUpdate, BrandCreate, CategoryCreate, ImportJobCreate,
+    AIGenerateRequest, UserCreate, serialize_doc,
+    ProjectCreate, ProjectUpdate, DownloadCreate, DownloadUpdate,
+    NewsPostCreate, NewsPostUpdate
+)
+from product_models import Collection, Category, Product, ProductListResponse, CollectionResponse, CategoryResponse
+from scraper import scrape_brands, scrape_subcategories, scrape_products_via_search, scrape_product_detail
+from ai_generator import generate_description, generate_datasheet, generate_structured_specs
+
+# Create the main app
+app = FastAPI(title="Lumibright CMS API")
+api_router = APIRouter(prefix="/api")
+
+# Configure logging
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+)
+logger = logging.getLogger(__name__)
+
+
+# ============= AUTH ENDPOINTS =============
+
+@api_router.post("/auth/register")
+async def register(user: UserCreate):
+    existing = await db.users.find_one({"email": user.email})
+    if existing:
+        raise HTTPException(400, "Email already registered")
+    user_doc = {
+        "id": str(uuid.uuid4()),
+        "email": user.email,
+        "name": user.name,
+        "password_hash": hash_password(user.password),
+        "role": "admin",
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    await db.users.insert_one(user_doc)
+    token = create_access_token({"sub": user.email, "name": user.name, "role": "admin"})
+    return {"access_token": token, "token_type": "bearer", "user": {"email": user.email, "name": user.name, "role": "admin"}}
+
+
+@api_router.post("/auth/login")
+async def login(req: LoginRequest):
+    user = await db.users.find_one({"email": req.email})
+    if not user or not verify_password(req.password, user["password_hash"]):
+        raise HTTPException(401, "Invalid email or password")
+    token = create_access_token({"sub": user["email"], "name": user.get("name", ""), "role": user.get("role", "admin")})
+    return {"access_token": token, "token_type": "bearer", "user": {"email": user["email"], "name": user.get("name", ""), "role": user.get("role", "admin")}}
+
+
+@api_router.get("/auth/me")
+async def get_me(current_user=Depends(get_current_user)):
+    return {"email": current_user["sub"], "name": current_user.get("name", ""), "role": current_user.get("role", "admin")}
+
+
+# ============= DASHBOARD ENDPOINTS =============
+
+@api_router.get("/dashboard/stats")
+async def get_dashboard_stats():
+    brands = await db.brands.count_documents({})
+    categories = await db.categories.count_documents({})
+    products = await db.products.count_documents({})
+    detailed = await db.products.count_documents({"has_detail": True})
+    with_ai = await db.products.count_documents({"ai_description": {"$exists": True, "$ne": None}})
+    import_jobs = await db.import_jobs.count_documents({})
+    running_jobs = await db.import_jobs.count_documents({"status": "running"})
+    
+    return {
+        "brands": brands,
+        "categories": categories,
+        "total_products": products,
+        "detailed_products": detailed,
+        "ai_generated": with_ai,
+        "import_jobs": import_jobs,
+        "running_jobs": running_jobs,
+    }
+
+
+@api_router.get("/dashboard/recent-activity")
+async def get_recent_activity():
+    recent_products = await db.products.find({}, {"_id": 0, "name": 1, "category": 1, "scraped_at": 1}).sort("scraped_at", -1).limit(10).to_list(10)
+    recent_jobs = await db.import_jobs.find({}, {"_id": 0}).sort("created_at", -1).limit(5).to_list(5)
+    return {
+        "recent_products": serialize_doc(recent_products),
+        "recent_jobs": serialize_doc(recent_jobs),
+    }
+
+
+# ============= BRANDS ENDPOINTS =============
+
+@api_router.get("/brands")
+async def get_brands():
+    brands = await db.brands.find({}, {"_id": 0}).sort("name", 1).to_list(100)
+    return serialize_doc(brands)
+
+
+@api_router.post("/brands")
+async def create_brand(brand: BrandCreate):
+    doc = brand.model_dump()
+    doc["created_at"] = datetime.now(timezone.utc).isoformat()
+    await db.brands.update_one({"slug": doc["slug"]}, {"$set": doc}, upsert=True)
+    return doc
+
+
+@api_router.delete("/brands/{slug}")
+async def delete_brand(slug: str):
+    result = await db.brands.delete_one({"slug": slug})
+    if result.deleted_count == 0:
+        raise HTTPException(404, "Brand not found")
+    return {"deleted": True}
+
+
+# ============= CATEGORIES ENDPOINTS =============
+
+@api_router.get("/categories")
+async def get_categories(brand_slug: Optional[str] = None):
+    query = {}
+    if brand_slug:
+        query["brand_slug"] = brand_slug
+    cats = await db.categories.find(query, {"_id": 0}).sort("name", 1).to_list(500)
+    return serialize_doc(cats)
+
+
+@api_router.post("/categories")
+async def create_category(cat: CategoryCreate):
+    doc = cat.model_dump()
+    doc["created_at"] = datetime.now(timezone.utc).isoformat()
+    await db.categories.update_one({"slug": doc["slug"], "brand_slug": doc["brand_slug"]}, {"$set": doc}, upsert=True)
+    return doc
+
+
+@api_router.delete("/categories/{slug}")
+async def delete_category(slug: str, brand_slug: str):
+    result = await db.categories.delete_one({"slug": slug, "brand_slug": brand_slug})
+    if result.deleted_count == 0:
+        raise HTTPException(404, "Category not found")
+    return {"deleted": True}
+
+
+# ============= PRODUCTS ENDPOINTS =============
+
+@api_router.get("/products")
+async def get_products(
+    page: int = 1,
+    limit: int = 20,
+    search: Optional[str] = None,
+    category: Optional[str] = None,
+    subcategory: Optional[str] = None,
+    brand_slug: Optional[str] = None,
+    has_detail: Optional[bool] = None,
+    has_ai: Optional[bool] = None,
+):
+    query = {}
+    if search:
+        query["name"] = {"$regex": search, "$options": "i"}
+    if category:
+        query["category"] = category
+    if subcategory:
+        query["subcategory"] = subcategory
+    if brand_slug:
+        query["brand_slug"] = brand_slug
+    if has_detail is not None:
+        query["has_detail"] = has_detail
+    if has_ai is not None:
+        if has_ai:
+            query["ai_description"] = {"$exists": True, "$ne": None}
+        else:
+            query["$or"] = [{"ai_description": {"$exists": False}}, {"ai_description": None}]
+    
+    skip = (page - 1) * limit
+    total = await db.products.count_documents(query)
+    products = await db.products.find(query, {"_id": 0}).sort("name", 1).skip(skip).limit(limit).to_list(limit)
+    
+    return {
+        "items": serialize_doc(products),
+        "total": total,
+        "page": page,
+        "limit": limit,
+        "pages": (total + limit - 1) // limit,
+    }
+
+
+@api_router.get("/products/{product_id}")
+async def get_product(product_id: str):
+    product = await db.products.find_one({"product_id": product_id}, {"_id": 0})
+    if not product:
+        raise HTTPException(404, "Product not found")
+    return serialize_doc(product)
+
+
+@api_router.put("/products/{product_id}")
+async def update_product(product_id: str, update: ProductUpdate):
+    update_data = {k: v for k, v in update.model_dump().items() if v is not None}
+    if not update_data:
+        raise HTTPException(400, "No fields to update")
+    update_data["updated_at"] = datetime.now(timezone.utc).isoformat()
+    result = await db.products.update_one({"product_id": product_id}, {"$set": update_data})
+    if result.matched_count == 0:
+        raise HTTPException(404, "Product not found")
+    product = await db.products.find_one({"product_id": product_id}, {"_id": 0})
+    return serialize_doc(product)
+
+
+@api_router.delete("/products/{product_id}")
+async def delete_product(product_id: str):
+    result = await db.products.delete_one({"product_id": product_id})
+    if result.deleted_count == 0:
+        raise HTTPException(404, "Product not found")
+    return {"deleted": True}
+
+
+# ============= IMPORT JOB ENDPOINTS =============
+
+import_jobs_running = {}
+
+async def run_import_job(job_id: str, config: dict):
+    """Background task to run import job"""
+    try:
+        await db.import_jobs.update_one({"job_id": job_id}, {"$set": {"status": "running", "started_at": datetime.now(timezone.utc).isoformat()}})
+        logs = []
+        
+        def log(msg):
+            logs.append(f"[{datetime.now().strftime('%H:%M:%S')}] {msg}")
+        
+        # Step 1: Scrape brands
+        log("Starting brand scraping...")
+        brands = scrape_brands()
+        log(f"Found {len(brands)} brands")
+        
+        for brand in brands:
+            brand["_type"] = "brand"
+            brand["scraped_at"] = datetime.now(timezone.utc).isoformat()
+            await db.brands.update_one({"slug": brand["slug"]}, {"$set": brand}, upsert=True)
+        
+        await db.import_jobs.update_one({"job_id": job_id}, {"$set": {"logs": logs, "progress": 10, "brands_found": len(brands)}})
+        
+        # Step 2: Scrape subcategories
+        log("Starting subcategory scraping...")
+        target_brands = brands
+        if config.get("brand_slugs"):
+            target_brands = [b for b in brands if b["slug"] in config["brand_slugs"]]
+        
+        all_subcats = []
+        for brand in target_brands:
+            subcats = scrape_subcategories(brand["url"], brand["name"])
+            for sc in subcats:
+                sc["_type"] = "subcategory"
+                sc["scraped_at"] = datetime.now(timezone.utc).isoformat()
+                await db.categories.update_one({"url": sc["url"]}, {"$set": sc}, upsert=True)
+            all_subcats.extend(subcats)
+            log(f"  {brand['name']}: {len(subcats)} subcategories")
+        
+        await db.import_jobs.update_one({"job_id": job_id}, {"$set": {"logs": logs, "progress": 30, "categories_found": len(all_subcats)}})
+        
+        # Step 3: Scrape products
+        log("Starting product scraping...")
+        total_products = 0
+        max_per_sub = config.get("max_products_per_subcategory", 60)
+        
+        for i, subcat in enumerate(all_subcats):
+            products = scrape_products_via_search(
+                subcat["name"], 
+                subcat.get("parent_category", ""), 
+                subcat["name"],
+                max_pages=max(1, max_per_sub // 60)
+            )
+            for prod in products:
+                prod["scraped_at"] = datetime.now(timezone.utc).isoformat()
+                prod["_type"] = "product_listing"
+                prod["brand_slug"] = subcat.get("brand_slug", "")
+                await db.products.update_one({"product_id": prod["product_id"]}, {"$set": prod}, upsert=True)
+            total_products += len(products)
+            progress = 30 + int(50 * (i + 1) / len(all_subcats))
+            log(f"  {subcat['name']}: {len(products)} products")
+            await db.import_jobs.update_one({"job_id": job_id}, {"$set": {"logs": logs, "progress": progress, "products_found": total_products}})
+        
+        # Step 4: Fetch details for some products
+        if config.get("fetch_details", True):
+            max_details = config.get("max_detail_products", 20)
+            log(f"Fetching details for up to {max_details} products...")
+            products_without_detail = await db.products.find(
+                {"has_detail": {"$ne": True}}, {"_id": 0}
+            ).limit(max_details).to_list(max_details)
+            
+            for j, prod in enumerate(products_without_detail):
+                detail = scrape_product_detail(prod["url"])
+                if detail:
+                    detail["has_detail"] = True
+                    detail["_type"] = "product"
+                    await db.products.update_one({"product_id": prod["product_id"]}, {"$set": detail})
+                    log(f"  Detail: {prod['name'][:50]} -> SKU: {detail.get('sku', 'N/A')}")
+                progress = 80 + int(20 * (j + 1) / len(products_without_detail))
+                await db.import_jobs.update_one({"job_id": job_id}, {"$set": {"logs": logs, "progress": min(progress, 99)}})
+        
+        log("Import completed successfully!")
+        await db.import_jobs.update_one({"job_id": job_id}, {"$set": {
+            "status": "completed",
+            "progress": 100,
+            "completed_at": datetime.now(timezone.utc).isoformat(),
+            "logs": logs,
+            "products_found": total_products,
+        }})
+    except Exception as e:
+        logger.error(f"Import job {job_id} failed: {e}")
+        await db.import_jobs.update_one({"job_id": job_id}, {"$set": {
+            "status": "failed",
+            "error": str(e),
+            "completed_at": datetime.now(timezone.utc).isoformat(),
+            "logs": logs + [f"ERROR: {str(e)}"],
+        }})
+
+
+@api_router.post("/import/start")
+async def start_import(config: ImportJobCreate, background_tasks: BackgroundTasks):
+    job_id = str(uuid.uuid4())[:8]
+    job = {
+        "job_id": job_id,
+        "status": "pending",
+        "progress": 0,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "config": config.model_dump(),
+        "logs": ["Job created, waiting to start..."],
+        "brands_found": 0,
+        "categories_found": 0,
+        "products_found": 0,
+    }
+    await db.import_jobs.insert_one(job)
+    background_tasks.add_task(run_import_job, job_id, config.model_dump())
+    return {"job_id": job_id, "status": "pending"}
+
+
+@api_router.get("/import/jobs")
+async def get_import_jobs():
+    jobs = await db.import_jobs.find({}, {"_id": 0}).sort("created_at", -1).to_list(50)
+    return serialize_doc(jobs)
+
+
+@api_router.get("/import/jobs/{job_id}")
+async def get_import_job(job_id: str):
+    job = await db.import_jobs.find_one({"job_id": job_id}, {"_id": 0})
+    if not job:
+        raise HTTPException(404, "Job not found")
+    return serialize_doc(job)
+
+
+# ============= AI GENERATION ENDPOINTS =============
+
+@api_router.post("/ai/generate")
+async def ai_generate(req: AIGenerateRequest):
+    product = await db.products.find_one({"product_id": req.product_id}, {"_id": 0})
+    if not product:
+        raise HTTPException(404, "Product not found")
+    
+    try:
+        if req.generation_type == "description":
+            result = await generate_description(product, req.custom_prompt)
+            await db.products.update_one(
+                {"product_id": req.product_id},
+                {"$set": {"ai_description": result, "ai_description_generated_at": datetime.now(timezone.utc).isoformat()}}
+            )
+            return {"type": "description", "content": result}
+        
+        elif req.generation_type == "datasheet":
+            result = await generate_datasheet(product, req.custom_prompt)
+            await db.products.update_one(
+                {"product_id": req.product_id},
+                {"$set": {"ai_datasheet": result, "ai_datasheet_generated_at": datetime.now(timezone.utc).isoformat()}}
+            )
+            return {"type": "datasheet", "content": result}
+        
+        elif req.generation_type == "structured_specs":
+            result = await generate_structured_specs(product)
+            await db.products.update_one(
+                {"product_id": req.product_id},
+                {"$set": {"ai_structured_specs": result, "ai_specs_generated_at": datetime.now(timezone.utc).isoformat()}}
+            )
+            return {"type": "structured_specs", "content": result}
+        
+        else:
+            raise HTTPException(400, f"Unknown generation type: {req.generation_type}")
+    
+    except Exception as e:
+        logger.error(f"AI generation failed: {e}")
+        raise HTTPException(500, f"AI generation failed: {str(e)}")
+
+
+@api_router.post("/ai/generate-batch")
+async def ai_generate_batch(product_ids: List[str], generation_type: str, background_tasks: BackgroundTasks):
+    """Generate AI content for multiple products"""
+    job_id = str(uuid.uuid4())[:8]
+    job = {
+        "job_id": job_id,
+        "type": "ai_batch",
+        "status": "running",
+        "generation_type": generation_type,
+        "total": len(product_ids),
+        "completed": 0,
+        "failed": 0,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    await db.ai_jobs.insert_one(job)
+    
+    async def run_batch():
+        completed = 0
+        failed = 0
+        for pid in product_ids:
+            try:
+                product = await db.products.find_one({"product_id": pid}, {"_id": 0})
+                if not product:
+                    failed += 1
+                    continue
+                if generation_type == "description":
+                    result = await generate_description(product)
+                    await db.products.update_one({"product_id": pid}, {"$set": {"ai_description": result, "ai_description_generated_at": datetime.now(timezone.utc).isoformat()}})
+                elif generation_type == "datasheet":
+                    result = await generate_datasheet(product)
+                    await db.products.update_one({"product_id": pid}, {"$set": {"ai_datasheet": result, "ai_datasheet_generated_at": datetime.now(timezone.utc).isoformat()}})
+                elif generation_type == "structured_specs":
+                    result = await generate_structured_specs(product)
+                    await db.products.update_one({"product_id": pid}, {"$set": {"ai_structured_specs": result, "ai_specs_generated_at": datetime.now(timezone.utc).isoformat()}})
+                completed += 1
+            except Exception as e:
+                logger.error(f"Batch AI generation failed for {pid}: {e}")
+                failed += 1
+            await db.ai_jobs.update_one({"job_id": job_id}, {"$set": {"completed": completed, "failed": failed}})
+        
+        await db.ai_jobs.update_one({"job_id": job_id}, {"$set": {"status": "completed", "completed_at": datetime.now(timezone.utc).isoformat()}})
+    
+    background_tasks.add_task(run_batch)
+    return {"job_id": job_id, "status": "running"}
+
+
+
+
+# ============= NEW PRODUCT MODULE API ENDPOINTS =============
+
+@api_router.get("/mounting-types")
+async def get_mounting_types():
+    """Get all mounting types"""
+    mounting_types = await db.mounting_types.find({}, {"_id": 0}).sort("display_order", 1).to_list(20)
+    return {"mounting_types": serialize_doc(mounting_types)}
+
+
+@api_router.get("/applications")
+async def get_applications():
+    """Get all application/sector categories"""
+    applications = await db.applications.find({}, {"_id": 0}).sort("display_order", 1).to_list(20)
+    return {"applications": serialize_doc(applications)}
+
+
+@api_router.get("/public/applications/{application_slug}")
+async def get_application_detail(application_slug: str):
+    """Get application detail with products that suit this application"""
+    # Get application
+    application = await db.applications.find_one({"slug": application_slug}, {"_id": 0})
+    if not application:
+        raise HTTPException(status_code=404, detail="Application not found")
+    
+    # Get products that have this application in their application_slugs array
+    products = await db.products.find(
+        {"application_slugs": application_slug},
+        {"_id": 0}
+    ).limit(50).to_list(50)
+    
+    # Count products by category for this application
+    pipeline = [
+        {"$match": {"application_slugs": application_slug}},
+        {"$group": {"_id": "$category_slug", "count": {"$sum": 1}}}
+    ]
+    category_counts = await db.products.aggregate(pipeline).to_list(100)
+    
+    return {
+        "application": serialize_doc(application),
+        "products": serialize_doc(products),
+        "product_count": len(products),
+        "category_counts": serialize_doc(category_counts)
+    }
+
+
+@api_router.get("/product-collections")
+async def get_all_collections():
+    """Get all collections with product counts"""
+    collections = await db.brands.find({}, {"_id": 0}).sort("display_order", 1).to_list(20)
+    return {"collections": serialize_doc(collections)}
+
+
+@api_router.get("/product-collections/{collection_slug}")
+async def get_collection_detail(collection_slug: str):
+    """Get collection with its categories"""
+    collection = await db.brands.find_one({"slug": collection_slug}, {"_id": 0})
+    if not collection:
+        raise HTTPException(404, "Collection not found")
+    
+    # Get categories for this collection
+    categories = await db.categories.find(
+        {"collection_slug": collection_slug},
+        {"_id": 0}
+    ).sort("display_order", 1).to_list(50)
+    
+    return {
+        "collection": serialize_doc(collection),
+        "categories": serialize_doc(categories)
+    }
+
+
+@api_router.get("/product-collections/{collection_slug}/categories")
+async def get_collection_categories(collection_slug: str):
+    """Get categories for a specific collection"""
+    categories = await db.categories.find(
+        {"collection_slug": collection_slug},
+        {"_id": 0}
+    ).sort("display_order", 1).to_list(50)
+    
+    if not categories:
+        raise HTTPException(404, "No categories found for this collection")
+    
+    return {"categories": serialize_doc(categories)}
+
+
+@api_router.get("/product-catalog")
+async def get_product_catalog(
+    collection: Optional[str] = None,
+    category: Optional[str] = None,
+    family: Optional[str] = None,
+    mounting_type: Optional[str] = None,  # NEW
+    application: Optional[str] = None,  # NEW
+    mounting: Optional[str] = None,  # Legacy support
+    color: Optional[str] = None,
+    cct: Optional[str] = None,
+    ip_rating: Optional[str] = None,
+    product_type: Optional[str] = None,  # NEW: filter by component type
+    page: int = 1,
+    limit: int = 24,
+    search: Optional[str] = None,
+):
+    """Get products with filtering - main product listing endpoint"""
+    query = {}
+    
+    # Collection filter
+    if collection:
+        query["collection_slug"] = collection
+    
+    # Category filter
+    if category:
+        query["category_slug"] = category
+    
+    # Family filter (TUBE, CRANE, GRAIN, etc.)
+    if family:
+        query["family"] = family
+    
+    # NEW: Mounting Type filter (multi-taxonomy)
+    # Convert slug to display name for querying
+    if mounting_type:
+        # Look up the actual mounting type name from slug
+        mt_doc = await db.mounting_types.find_one({"slug": mounting_type}, {"_id": 0, "name": 1})
+        if mt_doc:
+            query["mounting_types"] = mt_doc["name"]
+        else:
+            query["mounting_types"] = mounting_type  # Fallback to original
+    
+    # NEW: Application filter (multi-taxonomy)
+    # Filter by application slug in the application_slugs array
+    if application:
+        query["application_slugs"] = application
+    
+    # NEW: Product Type filter (complete_luminaire, led_strip, driver, etc.)
+    if product_type:
+        query["product_type"] = product_type
+    
+    # Legacy mounting filter (backward compatibility)
+    if mounting:
+        mt_doc = await db.mounting_types.find_one({"slug": mounting}, {"_id": 0, "name": 1})
+        if mt_doc:
+            query["mounting_types"] = mt_doc["name"]
+        else:
+            query["mounting"] = mounting
+    
+    # Color filter (search in colors array)
+    if color:
+        query["colors"] = color
+    
+    # CCT filter (search in cct_options array)
+    if cct:
+        query["cct_options"] = cct
+    
+    # IP Rating filter
+    if ip_rating:
+        query["ip_rating"] = ip_rating
+    
+    # Search filter
+    if search:
+        query["$or"] = [
+            {"name": {"$regex": search, "$options": "i"}},
+            {"sku": {"$regex": search, "$options": "i"}},
+            {"description": {"$regex": search, "$options": "i"}},
+        ]
+    
+    # Pagination
+    skip = (page - 1) * limit
+    total = await db.products.count_documents(query)
+    products = await db.products.find(query, {"_id": 0}).sort("name", 1).skip(skip).limit(limit).to_list(limit)
+    
+    return {
+        "products": serialize_doc(products),
+        "total": total,
+        "page": page,
+        "per_page": limit,
+        "pages": (total + limit - 1) // limit,
+    }
+
+
+@api_router.get("/product-catalog/{product_id}")
+async def get_product_detail(product_id: str):
+    """Get detailed product information by product_id or slug"""
+    # Try to find by product_id first, then by slug
+    product = await db.products.find_one({"product_id": product_id}, {"_id": 0})
+    if not product:
+        product = await db.products.find_one({"slug": product_id}, {"_id": 0})
+    
+    if not product:
+        raise HTTPException(404, "Product not found")
+    
+    # DEBUG: Log images
+    logger.info(f"Product {product.get('family')}: {len(product.get('images', []))} images")
+    logger.info(f"First image: {product.get('images', [None])[0]}")
+    
+    # Get related products (prioritize same category, fall back to same collection or family)
+    related_query = {}
+    if product.get("category_slug"):
+        related_query["category_slug"] = product["category_slug"]
+    elif product.get("collection_slug"):
+        related_query["collection_slug"] = product["collection_slug"]
+    elif product.get("family"):
+        related_query["family"] = product["family"]
+    
+    if related_query:
+        related_query["product_id"] = {"$ne": product.get("product_id")}
+        related = await db.products.find(
+            related_query,
+            {"_id": 0, "product_id": 1, "name": 1, "images": 1, "price": 1, "family": 1}
+        ).limit(6).to_list(6)
+    else:
+        related = []
+    
+    product["related_products"] = serialize_doc(related)
+    return serialize_doc(product)
+
+
+@api_router.get("/product-filters")
+async def get_available_filters(
+    collection: Optional[str] = None,
+    category: Optional[str] = None,
+    mounting_type: Optional[str] = None,  # NEW
+    application: Optional[str] = None,  # NEW
+):
+    """Get available filter options for the product catalog"""
+    # Base query for filtering scope
+    base_query = {}
+    if collection:
+        base_query["collection_slug"] = collection
+    if category:
+        base_query["category_slug"] = category
+    if mounting_type:
+        base_query["mounting_types"] = mounting_type
+    if application:
+        base_query["application_slugs"] = application
+    
+    # Get distinct families
+    families = await db.products.distinct("family", base_query)
+    families = [f for f in families if f]
+    
+    # Get mounting types (array field)
+    mounting_pipeline = [
+        {"$match": base_query},
+        {"$unwind": "$mounting_types"},
+        {"$group": {"_id": "$mounting_types"}},
+        {"$sort": {"_id": 1}}
+    ]
+    mounting_result = await db.products.aggregate(mounting_pipeline).to_list(100)
+    mounting_types = [m["_id"] for m in mounting_result if m["_id"]]
+    
+    # Get IP ratings
+    ip_ratings = await db.products.distinct("ip_rating", base_query)
+    ip_ratings = [ip for ip in ip_ratings if ip]
+    
+    # Get colors
+    color_values = []
+    try:
+        color_pipeline = [
+            {"$match": base_query},
+            {"$unwind": "$colors"},
+            {"$group": {"_id": "$colors"}},
+            {"$sort": {"_id": 1}}
+        ]
+        color_result = await db.products.aggregate(color_pipeline).to_list(100)
+        color_values = [c["_id"] for c in color_result if c["_id"]]
+    except:
+        pass
+    
+    # Get CCT options
+    cct_options = []
+    try:
+        cct_pipeline = [
+            {"$match": base_query},
+            {"$unwind": "$cct_options"},
+            {"$group": {"_id": "$cct_options"}},
+            {"$sort": {"_id": 1}}
+        ]
+        cct_result = await db.products.aggregate(cct_pipeline).to_list(100)
+        cct_options = [c["_id"] for c in cct_result if c["_id"]]
+    except:
+        pass
+    
+    return {
+        "families": sorted(families),
+        "mounting_types": sorted(mounting_types),
+        "ip_ratings": sorted(ip_ratings),
+        "colors": sorted(color_values),
+        "cct_options": sorted(cct_options)
+    }
+
+
+# ============= DATASHEET GENERATION =============
+
+class DatasheetRequest(BaseModel):
+    order_code: str
+    configuration: dict
+
+@api_router.post("/products/{product_id}/datasheet")
+async def generate_product_datasheet(product_id: str, request: DatasheetRequest):
+    """Generate professional 2-page PDF datasheet with all-black LUMIBRIGHT logo"""
+    try:
+        import requests
+        from io import BytesIO as IOBytesIO
+        from reportlab.platypus import PageBreak
+        
+        # Get product from database
+        product = await db.products.find_one({"product_id": product_id})
+        if not product:
+            raise HTTPException(status_code=404, detail="Product not found")
+        
+        # Create PDF buffer
+        buffer = BytesIO()
+        doc = SimpleDocTemplate(
+            buffer, 
+            pagesize=A4,
+            rightMargin=0.5*inch, 
+            leftMargin=0.5*inch,
+            topMargin=0.5*inch, 
+            bottomMargin=0.4*inch
+        )
+        
+        elements = []
+        
+        # Professional black/grey color palette (NO YELLOW - user requirement)
+        brand_black = rl_colors.HexColor('#0A0A0A')
+        dark_grey = rl_colors.HexColor('#1A1A1A')
+        mid_grey = rl_colors.HexColor('#666666')
+        light_grey = rl_colors.HexColor('#F8F8F8')
+        border_grey = rl_colors.HexColor('#DDDDDD')
+        
+        # ========== HEADER ==========
+        
+        elements.append(Paragraph(
+            '<font name="Helvetica-Bold" size="20">LUMIBRIGHT</font>',
+            ParagraphStyle('Logo', alignment=TA_LEFT, spaceAfter=3)
+        ))
+        
+        elements.append(Paragraph(
+            '<font name="Helvetica" size="8" color="#666666">ARCHITECTURAL LIGHTING SOLUTIONS</font>',
+            ParagraphStyle('Tag', alignment=TA_LEFT, spaceAfter=12)
+        ))
+        
+        line = Table([['']], colWidths=[7*inch])
+        line.setStyle(TableStyle([('LINEABOVE', (0, 0), (-1, 0), 1, border_grey)]))
+        elements.append(line)
+        elements.append(Spacer(1, 0.15*inch))
+        
+        # ========== PRODUCT HEADER WITH IMAGE ==========
+        
+        product_name = product.get('name', '')
+        family = product.get('family', '')
+        collection = product.get('collection_slug', '').replace('-', ' ').title()
+        
+        header_content = []
+        
+        # Collection
+        if collection:
+            header_content.append(Paragraph(
+                f'<font name="Helvetica" size="9" color="#666666">{collection.upper()}</font>',
+                ParagraphStyle('Coll', spaceAfter=4)
+            ))
+        
+        # Family
+        if family:
+            header_content.append(Paragraph(
+                f'<font name="Helvetica-Bold" size="16">{family}</font>',
+                ParagraphStyle('Fam', spaceAfter=4)
+            ))
+        
+        # Product name
+        header_content.append(Paragraph(
+            f'<font name="Helvetica" size="12" color="#333333">{product_name}</font>',
+            ParagraphStyle('Prod', spaceAfter=8)
+        ))
+        
+        # SKU
+        header_content.append(Paragraph(
+            f'<font name="Courier-Bold" size="10">SKU: {request.order_code}</font>',
+            ParagraphStyle('SKU', spaceAfter=0)
+        ))
+        
+        # Get product image
+        img = None
+        try:
+            image_url = product.get('primary_image') or (product.get('images', []) or [''])[0]
+            if image_url and image_url.startswith('http'):
+                response = requests.get(image_url, timeout=5)
+                if response.status_code == 200:
+                    img_buffer = IOBytesIO(response.content)
+                    from reportlab.platypus import Image as RLImage
+                    img = RLImage(img_buffer, width=2*inch, height=2*inch)
+        except Exception as e:
+            logger.warning(f"Image error: {e}")
+        
+        if img:
+            header_table = Table([[header_content, img]], colWidths=[4.5*inch, 2.5*inch])
+            header_table.setStyle(TableStyle([
+                ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+                ('ALIGN', (1, 0), (1, 0), 'RIGHT'),
+            ]))
+            elements.append(header_table)
+        else:
+            for item in header_content:
+                elements.append(item)
+        
+        elements.append(Spacer(1, 0.2*inch))
+        
+        # ========== KEY SPECIFICATIONS ==========
+        
+        elements.append(Paragraph(
+            '<font name="Helvetica-Bold" size="11">KEY SPECIFICATIONS</font>',
+            ParagraphStyle('SecHead', spaceAfter=10)
+        ))
+        
+        config = request.configuration
+        option_labels = product.get('configurator', {}).get('option_labels', {})
+        
+        key_specs_data = [
+            ['SPECIFICATION', 'VALUE']
+        ]
+        
+        for key, value in config.items():
+            label = option_labels.get(key, key.replace('_', ' ').title())
+            key_specs_data.append([label, str(value)])
+        
+        key_table = Table(key_specs_data, colWidths=[3*inch, 3.5*inch])
+        key_table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), dark_grey),
+            ('TEXTCOLOR', (0, 0), (-1, 0), rl_colors.white),
+            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('FONTSIZE', (0, 0), (-1, 0), 9),
+            ('FONTNAME', (0, 1), (-1, -1), 'Helvetica'),
+            ('FONTSIZE', (0, 1), (-1, -1), 9),
+            ('ROWBACKGROUNDS', (0, 1), (-1, -1), [rl_colors.white, light_grey]),
+            ('GRID', (0, 0), (-1, -1), 0.5, border_grey),
+            ('TOPPADDING', (0, 0), (-1, -1), 8),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 8),
+            ('LEFTPADDING', (0, 0), (-1, -1), 10),
+        ]))
+        elements.append(key_table)
+        elements.append(Spacer(1, 0.2*inch))
+        
+        # ========== PHOTOMETRIC DATA ==========
+        
+        elements.append(Paragraph(
+            '<font name="Helvetica-Bold" size="11">PHOTOMETRIC DATA</font>',
+            ParagraphStyle('SecHead', spaceAfter=10)
+        ))
+        
+        photo_data = [
+            ['PARAMETER', 'VALUE']
+        ]
+        
+        if config.get('lumen_output'):
+            photo_data.append(['Luminous Flux (Initial)', f"{config['lumen_output']} lm"])
+        else:
+            photo_data.append(['Luminous Flux (Initial)', 'See configuration'])
+        
+        if config.get('wattage'):
+            photo_data.append(['Total System Power', f"{config['wattage']} W"])
+        else:
+            photo_data.append(['Total System Power', 'See configuration'])
+        
+        if config.get('efficacy'):
+            photo_data.append(['Luminous Efficacy', f"{config['efficacy']} lm/W"])
+        elif config.get('lumen_output') and config.get('wattage'):
+            try:
+                eff = float(config['lumen_output']) / float(config['wattage'])
+                photo_data.append(['Luminous Efficacy', f"{eff:.0f} lm/W"])
+            except:
+                photo_data.append(['Luminous Efficacy', 'Contact for details'])
+        else:
+            photo_data.append(['Luminous Efficacy', 'Contact for details'])
+        
+        cct = config.get('color_temperature', 'Contact for details')
+        photo_data.append(['Correlated Color Temperature (CCT)', cct])
+        
+        cri = config.get('cri', 'Contact for details')
+        photo_data.append(['Color Rendering Index (CRI)', f'Ra >{cri}' if cri != 'Contact for details' else cri])
+        
+        beam = config.get('beam_angle', 'Contact for details')
+        photo_data.append(['Beam Angle (FWHM)', beam])
+        
+        photo_data.append(['Light Distribution', 'Direct'])
+        photo_data.append(['Photometric Files', 'IES/LDT available on request'])
+        
+        photo_table = Table(photo_data, colWidths=[3*inch, 3.5*inch])
+        photo_table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), dark_grey),
+            ('TEXTCOLOR', (0, 0), (-1, 0), rl_colors.white),
+            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('FONTSIZE', (0, 0), (-1, 0), 9),
+            ('FONTNAME', (0, 1), (-1, -1), 'Helvetica'),
+            ('FONTSIZE', (0, 1), (-1, -1), 9),
+            ('ROWBACKGROUNDS', (0, 1), (-1, -1), [rl_colors.white, light_grey]),
+            ('GRID', (0, 0), (-1, -1), 0.5, border_grey),
+            ('TOPPADDING', (0, 0), (-1, -1), 8),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 8),
+            ('LEFTPADDING', (0, 0), (-1, -1), 10),
+        ]))
+        elements.append(photo_table)
+        elements.append(Spacer(1, 0.2*inch))
+        
+        # ========== ELECTRICAL SPECIFICATIONS ==========
+        
+        elements.append(Paragraph(
+            '<font name="Helvetica-Bold" size="11">ELECTRICAL SPECIFICATIONS</font>',
+            ParagraphStyle('SecHead', spaceAfter=10)
+        ))
+        
+        elec_data = [
+            ['PARAMETER', 'VALUE']
+        ]
+        
+        elec_data.append(['Input Voltage', '100-277V AC (Universal)'])
+        elec_data.append(['Frequency', '50/60 Hz'])
+        elec_data.append(['Power Factor', '>0.90'])
+        elec_data.append(['Total Harmonic Distortion (THD)', '<20%'])
+        elec_data.append(['Surge Protection', '4kV'])
+        elec_data.append(['LED Driver Type', 'Integrated Constant Current'])
+        elec_data.append(['Driver Lifetime', 'L70 @ 50,000hrs'])
+        
+        dimming_val = config.get('dimming', '0-10V, DALI, DMX512 compatible')
+        elec_data.append(['Dimming Protocols', dimming_val])
+        elec_data.append(['Dimming Range', '1-100% (smooth, flicker-free)'])
+        elec_data.append(['Inrush Current', '<30A @ 100μs'])
+        elec_data.append(['Power On Delay', '<0.5 seconds'])
+        
+        elec_table = Table(elec_data, colWidths=[3*inch, 3.5*inch])
+        elec_table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), dark_grey),
+            ('TEXTCOLOR', (0, 0), (-1, 0), rl_colors.white),
+            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('FONTSIZE', (0, 0), (-1, 0), 9),
+            ('FONTNAME', (0, 1), (-1, -1), 'Helvetica'),
+            ('FONTSIZE', (0, 1), (-1, -1), 9),
+            ('ROWBACKGROUNDS', (0, 1), (-1, -1), [rl_colors.white, light_grey]),
+            ('GRID', (0, 0), (-1, -1), 0.5, border_grey),
+            ('TOPPADDING', (0, 0), (-1, -1), 8),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 8),
+            ('LEFTPADDING', (0, 0), (-1, -1), 10),
+        ]))
+        elements.append(elec_table)
+        elements.append(Spacer(1, 0.2*inch))
+        
+        # ========== PAGE BREAK FOR PAGE 2 ==========
+        from reportlab.platypus import PageBreak
+        elements.append(PageBreak())
+        
+        # ========== PHYSICAL SPECIFICATIONS ==========
+        
+        elements.append(Paragraph(
+            '<font name="Helvetica-Bold" size="11">PHYSICAL SPECIFICATIONS</font>',
+            ParagraphStyle('SecHead', spaceAfter=10)
+        ))
+        
+        phys_data = [
+            ['PARAMETER', 'VALUE']
+        ]
+        
+        dim = config.get('dimension', 'See product drawings')
+        phys_data.append(['Dimensions (L x W x H)', dim])
+        
+        phys_data.append(['Weight', 'Contact for specific configuration'])
+        phys_data.append(['Housing Material', 'Die-cast Aluminum Alloy'])
+        
+        finish = config.get('body_finish', 'Multiple options available')
+        phys_data.append(['Body Finish', finish])
+        phys_data.append(['Finish Type', 'Powder coated / Anodized'])
+        
+        phys_data.append(['Lens/Diffuser Material', 'Tempered Glass / PMMA'])
+        phys_data.append(['Reflector', 'High-purity Aluminum, >95% reflectance'])
+        phys_data.append(['Optics', 'Precision-engineered for uniform distribution'])
+        
+        ip = config.get('ip_rating') or product.get('base_specifications', {}).get('ip_rating', 'IP20')
+        phys_data.append(['Ingress Protection (IP Rating)', ip])
+        phys_data.append(['Impact Protection (IK Rating)', 'IK08'])
+        
+        phys_table = Table(phys_data, colWidths=[3*inch, 3.5*inch])
+        phys_table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), dark_grey),
+            ('TEXTCOLOR', (0, 0), (-1, 0), rl_colors.white),
+            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('FONTSIZE', (0, 0), (-1, 0), 9),
+            ('FONTNAME', (0, 1), (-1, -1), 'Helvetica'),
+            ('FONTSIZE', (0, 1), (-1, -1), 9),
+            ('ROWBACKGROUNDS', (0, 1), (-1, -1), [rl_colors.white, light_grey]),
+            ('GRID', (0, 0), (-1, -1), 0.5, border_grey),
+            ('TOPPADDING', (0, 0), (-1, -1), 8),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 8),
+            ('LEFTPADDING', (0, 0), (-1, -1), 10),
+        ]))
+        elements.append(phys_table)
+        elements.append(Spacer(1, 0.2*inch))
+        
+        # ========== ENVIRONMENTAL & OPERATIONAL ==========
+        
+        elements.append(Paragraph(
+            '<font name="Helvetica-Bold" size="11">ENVIRONMENTAL & OPERATIONAL</font>',
+            ParagraphStyle('SecHead', spaceAfter=10)
+        ))
+        
+        env_data = [
+            ['PARAMETER', 'VALUE']
+        ]
+        
+        env_data.append(['Operating Temperature Range', '-20°C to +50°C'])
+        env_data.append(['Storage Temperature Range', '-40°C to +85°C'])
+        env_data.append(['Operating Humidity', '10% to 90% RH, non-condensing'])
+        env_data.append(['LED Lifetime (L70)', '50,000 hours @ 25°C ambient'])
+        env_data.append(['LED Lifetime (L80)', '40,000 hours @ 25°C ambient'])
+        env_data.append(['LED Lifetime (L90)', '25,000 hours @ 25°C ambient'])
+        env_data.append(['Thermal Management', 'Passive cooling, optimized heat sink'])
+        env_data.append(['Maximum Case Temperature (Tc)', '85°C'])
+        
+        env_table = Table(env_data, colWidths=[3*inch, 3.5*inch])
+        env_table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), dark_grey),
+            ('TEXTCOLOR', (0, 0), (-1, 0), rl_colors.white),
+            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('FONTSIZE', (0, 0), (-1, 0), 9),
+            ('FONTNAME', (0, 1), (-1, -1), 'Helvetica'),
+            ('FONTSIZE', (0, 1), (-1, -1), 9),
+            ('ROWBACKGROUNDS', (0, 1), (-1, -1), [rl_colors.white, light_grey]),
+            ('GRID', (0, 0), (-1, -1), 0.5, border_grey),
+            ('TOPPADDING', (0, 0), (-1, -1), 8),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 8),
+            ('LEFTPADDING', (0, 0), (-1, -1), 10),
+        ]))
+        elements.append(env_table)
+        elements.append(Spacer(1, 0.2*inch))
+        
+        # ========== COMPLIANCE & CERTIFICATIONS ==========
+        
+        elements.append(Paragraph(
+            '<font name="Helvetica-Bold" size="11">COMPLIANCE & CERTIFICATIONS</font>',
+            ParagraphStyle('SecHead', spaceAfter=10)
+        ))
+        
+        cert_data = [
+            ['STANDARD / CERTIFICATION', 'STATUS']
+        ]
+        
+        cert_data.append(['CE Marking (European Conformity)', 'Certified'])
+        cert_data.append(['RoHS Directive 2011/65/EU', 'Compliant'])
+        cert_data.append(['REACH Regulation (EC) No 1907/2006', 'Compliant'])
+        cert_data.append(['EN 60598-1 (Safety of Luminaires)', 'Certified'])
+        cert_data.append(['EN 60598-2 (Particular Requirements)', 'Certified'])
+        cert_data.append(['EN 62471 (Photobiological Safety)', 'Risk Group 0'])
+        cert_data.append(['LM-79 (Electrical & Photometric)', 'Tested'])
+        cert_data.append(['LM-80 (LED Lumen Maintenance)', 'Tested'])
+        cert_data.append(['EMC Directive 2014/30/EU', 'Compliant'])
+        cert_data.append(['Low Voltage Directive 2014/35/EU', 'Compliant'])
+        
+        cert_table = Table(cert_data, colWidths=[4*inch, 2.5*inch])
+        cert_table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), dark_grey),
+            ('TEXTCOLOR', (0, 0), (-1, 0), rl_colors.white),
+            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('FONTSIZE', (0, 0), (-1, 0), 9),
+            ('FONTNAME', (0, 1), (-1, -1), 'Helvetica'),
+            ('FONTSIZE', (0, 1), (-1, -1), 9),
+            ('ROWBACKGROUNDS', (0, 1), (-1, -1), [rl_colors.white, light_grey]),
+            ('GRID', (0, 0), (-1, -1), 0.5, border_grey),
+            ('TOPPADDING', (0, 0), (-1, -1), 8),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 8),
+            ('LEFTPADDING', (0, 0), (-1, -1), 10),
+        ]))
+        elements.append(cert_table)
+        elements.append(Spacer(1, 0.2*inch))
+        
+        # ========== WARRANTY & SUPPORT ==========
+        
+        elements.append(Paragraph(
+            '<font name="Helvetica-Bold" size="11">WARRANTY & SUPPORT</font>',
+            ParagraphStyle('SecHead', spaceAfter=10)
+        ))
+        
+        warranty_text = '''
+        <font name="Helvetica" size="9">
+        <b>5-Year Manufacturer Warranty</b><br/>
+        LUMIBRIGHT guarantees this product against defects in materials and workmanship for five (5) years from date of purchase. 
+        This warranty covers LED modules, drivers, and all electrical components under normal operating conditions.<br/><br/>
+        
+        <b>Technical Support</b><br/>
+        Our technical team is available to assist with installation, configuration, and troubleshooting. 
+        Contact: technical@lumibright.com | +44 (0) 20 1234 5678<br/><br/>
+        
+        <b>Documentation Available</b><br/>
+        • Installation Manual<br/>
+        • IES/LDT Photometric Files<br/>
+        • BIM/Revit Objects<br/>
+        • CAD Drawings (DWG/DXF)<br/>
+        • LM-79 Test Reports<br/>
+        • CE/RoHS Certificates
+        </font>
+        '''
+        
+        elements.append(Paragraph(warranty_text, ParagraphStyle('Warranty', leading=12)))
+        
+        # ========== FOOTER ==========
+        
+        elements.append(Spacer(1, 0.2*inch))
+        footer_line = Table([['']], colWidths=[6.5*inch])
+        footer_line.setStyle(TableStyle([('LINEABOVE', (0, 0), (-1, 0), 0.5, border_grey)]))
+        elements.append(footer_line)
+        elements.append(Spacer(1, 0.08*inch))
+        
+        footer = f'<para alignment="center"><font name="Helvetica" size="7" color="#999999">LUMIBRIGHT | www.lumibright.com | {request.order_code} | Generated: {datetime.now(timezone.utc).strftime("%Y-%m-%d")}<br/>This datasheet contains technical specifications subject to change without notice. For project-specific requirements, please consult our technical team.</font></para>'
+        elements.append(Paragraph(footer, ParagraphStyle('Footer', leading=9)))
+        
+        # Build PDF
+        doc.build(elements)
+        buffer.seek(0)
+        
+        return StreamingResponse(
+            buffer,
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": f"attachment; filename=LUMIBRIGHT_{request.order_code}_Datasheet.pdf"
+            }
+        )
+        
+    except Exception as e:
+        logger.error(f"Error generating datasheet: {e}")
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=f"Failed to generate datasheet: {str(e)}")
+        from reportlab.lib.utils import ImageReader
+        import requests
+        from io import BytesIO as IOBytesIO
+        
+        # Get product from database
+        product = await db.products.find_one({"product_id": product_id})
+        if not product:
+            raise HTTPException(status_code=404, detail="Product not found")
+        
+        # Create PDF in memory
+        buffer = BytesIO()
+        doc = SimpleDocTemplate(
+            buffer, 
+            pagesize=A4,
+            rightMargin=0.4*inch, 
+            leftMargin=0.4*inch,
+            topMargin=0.35*inch, 
+            bottomMargin=0.25*inch
+        )
+        
+        elements = []
+        styles = getSampleStyleSheet()
+        
+        # Professional color palette - NO YELLOW
+        brand_black = rl_colors.HexColor('#0A0A0A')
+        dark_grey = rl_colors.HexColor('#1A1A1A')
+        mid_grey = rl_colors.HexColor('#666666')
+        light_grey = rl_colors.HexColor('#F8F8F8')
+        border_grey = rl_colors.HexColor('#E0E0E0')
+        
+        # ==================== COMPACT HEADER ====================
+        
+        # Logo - Just black text, NO YELLOW
+        logo_style = ParagraphStyle('Logo', alignment=TA_LEFT, fontSize=18, leading=20, spaceAfter=2)
+        elements.append(Paragraph(
+            '<font name="Helvetica-Bold" size="18" color="#0A0A0A">LUMIBRIGHT</font>',
+            logo_style
+        ))
+        
+        # Tagline
+        elements.append(Paragraph(
+            '<font name="Helvetica" size="7" color="#666666">ARCHITECTURAL LIGHTING SOLUTIONS</font>',
+            ParagraphStyle('Tagline', alignment=TA_LEFT, spaceAfter=8, leading=8)
+        ))
+        
+        # Thin separator
+        line_table = Table([['']], colWidths=[7.7*inch])
+        line_table.setStyle(TableStyle([('LINEABOVE', (0, 0), (-1, 0), 0.5, border_grey)]))
+        elements.append(line_table)
+        elements.append(Spacer(1, 0.12*inch))
+        
+        # ==================== PRODUCT HEADER WITH IMAGE ====================
+        
+        product_name = product.get('name', 'Professional Lighting Solution')
+        family = product.get('family', '')
+        collection_name = product.get('collection_slug', '').replace('-', ' ').title()
+        
+        # Header content (left side)
+        info_content = []
+        
+        # Collection name - ADDED
+        if collection_name:
+            info_content.append(Paragraph(
+                f'<font name="Helvetica" size="8" color="#666666">{collection_name.upper()}</font>',
+                ParagraphStyle('Collection', spaceAfter=2)
+            ))
+        
+        # Family name
+        if family:
+            info_content.append(Paragraph(
+                f'<font name="Helvetica-Bold" size="14" color="#0A0A0A">{family}</font>',
+                ParagraphStyle('ProductFamily', spaceAfter=3)
+            ))
+        
+        # Product name
+        info_content.append(Paragraph(
+            f'<font name="Helvetica" size="11" color="#333333">{product_name}</font>',
+            ParagraphStyle('ProductName', spaceAfter=6)
+        ))
+        
+        # SKU
+        info_content.append(Paragraph(
+            f'<font name="Courier-Bold" size="9" color="#0A0A0A">SKU: {request.order_code}</font>',
+            ParagraphStyle('SKU', spaceAfter=0)
+        ))
+        
+        # Try to get product image
+        header_row = None
+        try:
+            image_url = product.get('primary_image') or (product.get('images', []) or [''])[0]
+            if image_url and image_url.startswith('http'):
+                response = requests.get(image_url, timeout=5)
+                if response.status_code == 200:
+                    img_buffer = IOBytesIO(response.content)
+                    from reportlab.platypus import Image as RLImage
+                    img = RLImage(img_buffer, width=1.5*inch, height=1.5*inch)
+                    header_row = [[info_content, img]]
+        except Exception as e:
+            logger.warning(f"Could not load image: {e}")
+        
+        if header_row:
+            header_table = Table(header_row, colWidths=[5.5*inch, 1.7*inch])
+            header_table.setStyle(TableStyle([
+                ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+                ('ALIGN', (1, 0), (1, 0), 'RIGHT'),
+            ]))
+            elements.append(header_table)
+        else:
+            for item in info_content:
+                elements.append(item)
+        
+        elements.append(Spacer(1, 0.12*inch))
+        
+        # ==================== KEY FEATURES - COMPACT ====================
+        
+        config = request.configuration
+        ip_rating = config.get('ip_rating') or product.get('base_specifications', {}).get('ip_rating', 'IP20')
+        
+        # Feature badges in single row
+        feature_row = []
+        if config.get('color_temperature'):
+            feature_row.append(Paragraph(f'<font name="Helvetica" size="7" color="#666666">CCT</font><br/><font name="Helvetica-Bold" size="10">{config["color_temperature"]}</font>', 
+                     ParagraphStyle('F', alignment=TA_CENTER)))
+        if config.get('cri'):
+            feature_row.append(Paragraph(f'<font name="Helvetica" size="7" color="#666666">CRI</font><br/><font name="Helvetica-Bold" size="10">{config["cri"]}</font>', 
+                     ParagraphStyle('F', alignment=TA_CENTER)))
+        if config.get('beam_angle'):
+            feature_row.append(Paragraph(f'<font name="Helvetica" size="7" color="#666666">BEAM</font><br/><font name="Helvetica-Bold" size="10">{config["beam_angle"]}</font>', 
+                     ParagraphStyle('F', alignment=TA_CENTER)))
+        feature_row.append(Paragraph(f'<font name="Helvetica" size="7" color="#666666">IP</font><br/><font name="Helvetica-Bold" size="10">{ip_rating}</font>', 
+                 ParagraphStyle('F', alignment=TA_CENTER)))
+        if config.get('dimension'):
+            feature_row.append(Paragraph(f'<font name="Helvetica" size="7" color="#666666">SIZE</font><br/><font name="Helvetica-Bold" size="10">{config["dimension"]}</font>', 
+                     ParagraphStyle('F', alignment=TA_CENTER)))
+        
+        if feature_row:
+            features_table = Table([feature_row], colWidths=[1.5*inch]*len(feature_row))
+            features_table.setStyle(TableStyle([
+                ('BACKGROUND', (0, 0), (-1, -1), light_grey),
+                ('BOX', (0, 0), (-1, -1), 0.5, border_grey),
+                ('INNERGRID', (0, 0), (-1, -1), 0.5, border_grey),
+                ('TOPPADDING', (0, 0), (-1, -1), 6),
+                ('BOTTOMPADDING', (0, 0), (-1, -1), 6),
+                ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+                ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+            ]))
+            elements.append(features_table)
+            elements.append(Spacer(1, 0.12*inch))
+        
+        # ==================== 3-COLUMN LAYOUT FOR SPECS ====================
+        
+        # LEFT COLUMN: Configuration
+        config_data = [['<b>CONFIGURATION</b>']]
+        option_labels = product.get('configurator', {}).get('option_labels', {})
+        for key, value in list(config.items())[:6]:  # Limit to 6 items
+            label = option_labels.get(key, key.replace('_', ' ').title())
+            config_data.append([f'<font size="7">{label.upper()}</font><br/><font name="Helvetica-Bold" size="9">{str(value)}</font>'])
+        
+        # MIDDLE COLUMN: Electrical
+        elec_data = [['<b>ELECTRICAL</b>']]
+        elec_data.append([f'<font size="7">VOLTAGE</font><br/><font name="Helvetica-Bold" size="9">100-277V AC</font>'])
+        elec_data.append([f'<font size="7">FREQUENCY</font><br/><font name="Helvetica-Bold" size="9">50/60 Hz</font>'])
+        elec_data.append([f'<font size="7">POWER FACTOR</font><br/><font name="Helvetica-Bold" size="9">>0.90</font>'])
+        elec_data.append([f'<font size="7">DIMMING</font><br/><font name="Helvetica-Bold" size="9">0-10V / DALI</font>'])
+        elec_data.append([f'<font size="7">DRIVER</font><br/><font name="Helvetica-Bold" size="9">Integrated</font>'])
+        
+        # RIGHT COLUMN: Physical & Compliance
+        phys_data = [['<b>PHYSICAL & COMPLIANCE</b>']]
+        phys_data.append([f'<font size="7">HOUSING</font><br/><font name="Helvetica-Bold" size="9">Aluminum</font>'])
+        if config.get('body_finish'):
+            finish = str(config['body_finish'])[:20]  # Truncate if too long
+            phys_data.append([f'<font size="7">FINISH</font><br/><font name="Helvetica-Bold" size="9">{finish}</font>'])
+        phys_data.append([f'<font size="7">IP RATING</font><br/><font name="Helvetica-Bold" size="9">{ip_rating}</font>'])
+        phys_data.append([f'<font size="7">TEMP RANGE</font><br/><font name="Helvetica-Bold" size="9">-20 to +50°C</font>'])
+        phys_data.append([f'<font size="7">CERTIFICATIONS</font><br/><font name="Helvetica-Bold" size="9">CE, RoHS</font>'])
+        phys_data.append([f'<font size="7">WARRANTY</font><br/><font name="Helvetica-Bold" size="9">5 Years</font>'])
+        
+        # Create 3 separate tables
+        config_table = Table(config_data, colWidths=[2.5*inch])
+        config_table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), dark_grey),
+            ('TEXTCOLOR', (0, 0), (-1, 0), rl_colors.white),
+            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('FONTSIZE', (0, 0), (-1, 0), 8),
+            ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
+            ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+            ('TOPPADDING', (0, 0), (-1, -1), 5),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 5),
+            ('LEFTPADDING', (0, 0), (-1, -1), 8),
+            ('ROWBACKGROUNDS', (0, 1), (-1, -1), [rl_colors.white, light_grey]),
+            ('LINEBELOW', (0, 0), (-1, -1), 0.5, border_grey),
+        ]))
+        
+        elec_table = Table(elec_data, colWidths=[2.5*inch])
+        elec_table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), dark_grey),
+            ('TEXTCOLOR', (0, 0), (-1, 0), rl_colors.white),
+            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('FONTSIZE', (0, 0), (-1, 0), 8),
+            ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
+            ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+            ('TOPPADDING', (0, 0), (-1, -1), 5),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 5),
+            ('LEFTPADDING', (0, 0), (-1, -1), 8),
+            ('ROWBACKGROUNDS', (0, 1), (-1, -1), [rl_colors.white, light_grey]),
+            ('LINEBELOW', (0, 0), (-1, -1), 0.5, border_grey),
+        ]))
+        
+        phys_table = Table(phys_data, colWidths=[2.5*inch])
+        phys_table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), dark_grey),
+            ('TEXTCOLOR', (0, 0), (-1, 0), rl_colors.white),
+            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('FONTSIZE', (0, 0), (-1, 0), 8),
+            ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
+            ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+            ('TOPPADDING', (0, 0), (-1, -1), 5),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 5),
+            ('LEFTPADDING', (0, 0), (-1, -1), 8),
+            ('ROWBACKGROUNDS', (0, 1), (-1, -1), [rl_colors.white, light_grey]),
+            ('LINEBELOW', (0, 0), (-1, -1), 0.5, border_grey),
+        ]))
+        
+        # Combine into 3-column layout
+        main_table = Table([[config_table, elec_table, phys_table]], colWidths=[2.55*inch, 2.55*inch, 2.55*inch])
+        main_table.setStyle(TableStyle([
+            ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+            ('LEFTPADDING', (0, 0), (-1, -1), 0),
+            ('RIGHTPADDING', (0, 0), (-1, -1), 0),
+        ]))
+        elements.append(main_table)
+        
+        # ==================== MINIMAL FOOTER ====================
+        
+        elements.append(Spacer(1, 0.15*inch))
+        
+        # Simple separator
+        footer_line = Table([['']], colWidths=[7.7*inch])
+        footer_line.setStyle(TableStyle([('LINEABOVE', (0, 0), (-1, 0), 0.5, border_grey)]))
+        elements.append(footer_line)
+        elements.append(Spacer(1, 0.05*inch))
+        
+        # Ultra-minimal footer
+        footer_text = f'<para alignment="center"><font name="Helvetica" size="6" color="#999999">LUMIBRIGHT | www.lumibright.com | {request.order_code} | {datetime.now(timezone.utc).strftime("%Y-%m-%d")}</font></para>'
+        elements.append(Paragraph(footer_text, ParagraphStyle('Footer', leading=7)))
+        
+        # Build PDF
+        doc.build(elements)
+        buffer.seek(0)
+        
+        return StreamingResponse(
+            buffer,
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": f"attachment; filename=LUMIBRIGHT_{request.order_code}_Datasheet.pdf"
+            }
+        )
+        
+    except Exception as e:
+        logger.error(f"Error generating datasheet: {e}")
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=f"Failed to generate datasheet: {str(e)}")
+        from reportlab.lib.utils import ImageReader
+        from reportlab.graphics.shapes import Drawing, Rect, Circle
+        from reportlab.graphics import renderPDF
+        import requests
+        from io import BytesIO as IOBytesIO
+        
+        # Get product from database
+        product = await db.products.find_one({"product_id": product_id})
+        if not product:
+            raise HTTPException(status_code=404, detail="Product not found")
+        
+        # Create PDF in memory
+        buffer = BytesIO()
+        doc = SimpleDocTemplate(
+            buffer, 
+            pagesize=A4,
+            rightMargin=0.5*inch, 
+            leftMargin=0.5*inch,
+            topMargin=0.4*inch, 
+            bottomMargin=0.3*inch
+        )
+        
+        elements = []
+        styles = getSampleStyleSheet()
+        
+        # Professional color palette
+        brand_black = rl_colors.HexColor('#0A0A0A')
+        brand_yellow = rl_colors.HexColor('#FFDA00')
+        dark_grey = rl_colors.HexColor('#333333')
+        mid_grey = rl_colors.HexColor('#666666')
+        light_grey = rl_colors.HexColor('#F8F8F8')
+        border_grey = rl_colors.HexColor('#E5E5E5')
+        table_header_bg = rl_colors.HexColor('#1A1A1A')
+        
+        # ==================== HEADER ====================
+        
+        # Simple minimal logo - just text
+        logo_style = ParagraphStyle(
+            'Logo',
+            alignment=TA_LEFT,
+            fontSize=20,
+            leading=24,
+            spaceAfter=2
+        )
+        elements.append(Paragraph(
+            '<font name="Helvetica-Bold" size="20" color="#0A0A0A">LUMI</font><font name="Helvetica-Bold" size="20" color="#FFDA00">BRIGHT</font>',
+            logo_style
+        ))
+        
+        # Minimal tagline
+        elements.append(Paragraph(
+            '<font name="Helvetica" size="7" color="#666666">ARCHITECTURAL LIGHTING SOLUTIONS</font>',
+            ParagraphStyle('Tagline', alignment=TA_LEFT, spaceAfter=12, leading=9)
+        ))
+        
+        # Separator
+        line_table = Table([['']], colWidths=[7*inch])
+        line_table.setStyle(TableStyle([('LINEABOVE', (0, 0), (-1, 0), 1, border_grey)]))
+        elements.append(line_table)
+        elements.append(Spacer(1, 0.15*inch))
+        
+        # ==================== PRODUCT HEADER WITH IMAGE ====================
+        
+        product_name = product.get('name', 'Professional Lighting Solution')
+        family = product.get('family', '')
+        
+        # Create header table with product image
+        header_data = []
+        header_row = []
+        
+        # Left: Product info
+        info_content = []
+        if family:
+            info_content.append(Paragraph(
+                f'<font name="Helvetica-Bold" size="16" color="#0A0A0A">{family}</font>',
+                ParagraphStyle('ProductFamily', spaceAfter=4)
+            ))
+        
+        info_content.append(Paragraph(
+            f'<font name="Helvetica" size="12" color="#333333">{product_name}</font>',
+            ParagraphStyle('ProductName', spaceAfter=8)
+        ))
+        
+        # SKU Code with visual badge
+        info_content.append(Paragraph(
+            f'<font name="Courier-Bold" size="10" color="#0A0A0A">SKU: {request.order_code}</font>',
+            ParagraphStyle('SKU', spaceAfter=6)
+        ))
+        
+        # Right: Product image
+        product_image = None
+        try:
+            image_url = product.get('primary_image') or (product.get('images', []) or [''])[0]
+            if image_url and image_url.startswith('http'):
+                response = requests.get(image_url, timeout=5)
+                if response.status_code == 200:
+                    img_data = IOBytesIO(response.content)
+                    product_image = ImageReader(img_data)
+        except Exception as e:
+            logger.warning(f"Could not load product image: {e}")
+        
+        if product_image:
+            from reportlab.platypus import Image as RLImage
+            # Use the BytesIO buffer directly, not ImageReader
+            img_buffer = IOBytesIO()
+            try:
+                image_url = product.get('primary_image') or (product.get('images', []) or [''])[0]
+                if image_url and image_url.startswith('http'):
+                    response = requests.get(image_url, timeout=5)
+                    if response.status_code == 200:
+                        img_buffer.write(response.content)
+                        img_buffer.seek(0)
+                        img = RLImage(img_buffer, width=1.8*inch, height=1.8*inch)
+                        header_row = [[info_content, img]]
+            except Exception as e:
+                logger.warning(f"Could not create image: {e}")
+                header_row = [[info_content]]
+            
+            if header_row:
+                col_widths = [4.5*inch, 2*inch] if len(header_row[0]) == 2 else [6.5*inch]
+                header_table = Table(header_row, colWidths=col_widths)
+                header_table.setStyle(TableStyle([
+                    ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+                    ('ALIGN', (1, 0), (1, 0), 'RIGHT') if len(header_row[0]) == 2 else ('ALIGN', (0, 0), (0, 0), 'LEFT'),
+                ]))
+                elements.append(header_table)
+            else:
+                for item in info_content:
+                    elements.append(item)
+        else:
+            for item in info_content:
+                elements.append(item)
+        
+        elements.append(Spacer(1, 0.2*inch))
+        
+        # ==================== KEY FEATURES WITH ICONS ====================
+        
+        elements.append(Paragraph(
+            '<font name="Helvetica-Bold" size="10" color="#0A0A0A">KEY FEATURES</font>',
+            ParagraphStyle('SectionHeading', spaceAfter=8)
+        ))
+        
+        # Create visual feature badges
+        config = request.configuration
+        feature_data = []
+        feature_row = []
+        
+        # CCT with color indicator
+        if config.get('color_temperature'):
+            cct_val = config['color_temperature']
+            cct_color = '#FFA500' if '3000K' in str(cct_val) else '#E0F2FF'
+            feature_row.append([
+                Paragraph(f'<font name="Helvetica" size="8" color="#666666">CCT</font><br/><font name="Helvetica-Bold" size="11" color="#0A0A0A">{cct_val}</font>', 
+                         ParagraphStyle('Feature', alignment=TA_CENTER))
+            ])
+        
+        # CRI
+        if config.get('cri'):
+            feature_row.append([
+                Paragraph(f'<font name="Helvetica" size="8" color="#666666">CRI</font><br/><font name="Helvetica-Bold" size="11" color="#0A0A0A">{config["cri"]}</font>', 
+                         ParagraphStyle('Feature', alignment=TA_CENTER))
+            ])
+        
+        # Beam Angle
+        if config.get('beam_angle'):
+            feature_row.append([
+                Paragraph(f'<font name="Helvetica" size="8" color="#666666">BEAM</font><br/><font name="Helvetica-Bold" size="11" color="#0A0A0A">{config["beam_angle"]}</font>', 
+                         ParagraphStyle('Feature', alignment=TA_CENTER))
+            ])
+        
+        # IP Rating with shield icon
+        ip_rating = config.get('ip_rating') or product.get('base_specifications', {}).get('ip_rating', 'IP20')
+        feature_row.append([
+            Paragraph(f'<font name="Helvetica" size="8" color="#666666">PROTECTION</font><br/><font name="Helvetica-Bold" size="11" color="#0A0A0A">{ip_rating}</font>', 
+                     ParagraphStyle('Feature', alignment=TA_CENTER))
+        ])
+        
+        if feature_row:
+            features_table = Table([feature_row], colWidths=[1.6*inch]*len(feature_row))
+            features_table.setStyle(TableStyle([
+                ('BACKGROUND', (0, 0), (-1, -1), light_grey),
+                ('BOX', (0, 0), (-1, -1), 1, border_grey),
+                ('INNERGRID', (0, 0), (-1, -1), 1, border_grey),
+                ('TOPPADDING', (0, 0), (-1, -1), 10),
+                ('BOTTOMPADDING', (0, 0), (-1, -1), 10),
+                ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+                ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+            ]))
+            elements.append(features_table)
+            elements.append(Spacer(1, 0.2*inch))
+        
+        # ==================== CERTIFICATIONS ====================
+        
+        # CE certification badge - MANDATORY
+        cert_data = [[
+            Paragraph('<font name="Helvetica-Bold" size="9">✓ CE CERTIFIED</font>', ParagraphStyle('Cert', alignment=TA_CENTER)),
+            Paragraph('<font name="Helvetica-Bold" size="9">✓ RoHS COMPLIANT</font>', ParagraphStyle('Cert', alignment=TA_CENTER)),
+            Paragraph(f'<font name="Helvetica-Bold" size="9">✓ {ip_rating}</font>', ParagraphStyle('Cert', alignment=TA_CENTER)),
+            Paragraph('<font name="Helvetica-Bold" size="9">✓ 5 YEAR WARRANTY</font>', ParagraphStyle('Cert', alignment=TA_CENTER)),
+        ]]
+        
+        cert_table = Table(cert_data, colWidths=[1.6*inch]*4)
+        cert_table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, -1), brand_yellow),
+            ('TOPPADDING', (0, 0), (-1, -1), 6),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 6),
+            ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+        ]))
+        elements.append(cert_table)
+        elements.append(Spacer(1, 0.2*inch))
+        
+        # ==================== SELECTED CONFIGURATION ====================
+        
+        elements.append(Paragraph(
+            '<font name="Helvetica-Bold" size="10" color="#0A0A0A">SELECTED CONFIGURATION</font>',
+            ParagraphStyle('SectionHeading', spaceAfter=8)
+        ))
+        
+        option_labels = product.get('configurator', {}).get('option_labels', {})
+        config_data = [['<b>PARAMETER</b>', '<b>VALUE</b>']]
+        
+        for key, value in config.items():
+            label = option_labels.get(key, key.replace('_', ' ').title())
+            config_data.append([label.upper(), str(value)])
+        
+        config_table = Table(config_data, colWidths=[3*inch, 3.5*inch])
+        config_table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), table_header_bg),
+            ('TEXTCOLOR', (0, 0), (-1, 0), rl_colors.white),
+            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('FONTSIZE', (0, 0), (-1, 0), 8),
+            ('FONTNAME', (0, 1), (-1, -1), 'Helvetica'),
+            ('FONTSIZE', (0, 1), (-1, -1), 9),
+            ('ROWBACKGROUNDS', (0, 1), (-1, -1), [rl_colors.white, light_grey]),
+            ('GRID', (0, 0), (-1, -1), 0.5, border_grey),
+            ('TOPPADDING', (0, 0), (-1, -1), 7),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 7),
+            ('LEFTPADDING', (0, 0), (-1, -1), 10),
+        ]))
+        elements.append(config_table)
+        elements.append(Spacer(1, 0.18*inch))
+        
+        # ==================== DRIVER & ELECTRICAL SPECIFICATIONS ====================
+        
+        elements.append(Paragraph(
+            '<font name="Helvetica-Bold" size="10" color="#0A0A0A">DRIVER & ELECTRICAL SPECIFICATIONS</font>',
+            ParagraphStyle('SectionHeading', spaceAfter=8)
+        ))
+        
+        elec_data = [['<b>PARAMETER</b>', '<b>VALUE</b>']]
+        
+        # Driver information
+        elec_data.append(['Driver Type', 'Integrated LED Driver'])
+        elec_data.append(['Input Voltage', '100-277V AC'])
+        elec_data.append(['Frequency', '50/60 Hz'])
+        elec_data.append(['Power Factor', '>0.90'])
+        elec_data.append(['THD (Total Harmonic Distortion)', '<20%'])
+        
+        # Dimming
+        dimming_value = config.get('dimming', '0-10V, DALI, PWM Compatible')
+        elec_data.append(['Dimming', dimming_value])
+        elec_data.append(['Dimming Range', '1-100%'])
+        
+        # Power specs
+        if config.get('wattage'):
+            elec_data.append(['Power Consumption', f'{config["wattage"]} W'])
+        if config.get('lumen_output'):
+            elec_data.append(['Luminous Flux', f'{config["lumen_output"]} lm'])
+        if config.get('efficacy'):
+            elec_data.append(['Luminous Efficacy', f'{config["efficacy"]} lm/W'])
+        
+        elec_table = Table(elec_data, colWidths=[3*inch, 3.5*inch])
+        elec_table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), table_header_bg),
+            ('TEXTCOLOR', (0, 0), (-1, 0), rl_colors.white),
+            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('FONTSIZE', (0, 0), (-1, 0), 8),
+            ('FONTNAME', (0, 1), (-1, -1), 'Helvetica'),
+            ('FONTSIZE', (0, 1), (-1, -1), 9),
+            ('ROWBACKGROUNDS', (0, 1), (-1, -1), [rl_colors.white, light_grey]),
+            ('GRID', (0, 0), (-1, -1), 0.5, border_grey),
+            ('TOPPADDING', (0, 0), (-1, -1), 7),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 7),
+            ('LEFTPADDING', (0, 0), (-1, -1), 10),
+        ]))
+        elements.append(elec_table)
+        elements.append(Spacer(1, 0.18*inch))
+        
+        # ==================== PHYSICAL SPECIFICATIONS ====================
+        
+        elements.append(Paragraph(
+            '<font name="Helvetica-Bold" size="10" color="#0A0A0A">PHYSICAL SPECIFICATIONS</font>',
+            ParagraphStyle('SectionHeading', spaceAfter=8)
+        ))
+        
+        phys_data = [['<b>PARAMETER</b>', '<b>VALUE</b>']]
+        
+        if config.get('dimension'):
+            phys_data.append(['Dimensions', config['dimension']])
+        
+        phys_data.append(['Housing Material', 'Die-cast Aluminum'])
+        
+        if config.get('body_finish'):
+            phys_data.append(['Body Finish', config['body_finish']])
+        
+        phys_data.append(['Lens Material', 'Tempered Glass / PMMA'])
+        phys_data.append(['Ingress Protection', ip_rating])
+        phys_data.append(['Operating Temperature', '-20°C to +50°C'])
+        phys_data.append(['Weight', 'Contact for details'])
+        
+        # Mounting
+        mounting = product.get('mounting_types', [])
+        if mounting:
+            phys_data.append(['Mounting Type', ', '.join(mounting)])
+        
+        phys_table = Table(phys_data, colWidths=[3*inch, 3.5*inch])
+        phys_table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), table_header_bg),
+            ('TEXTCOLOR', (0, 0), (-1, 0), rl_colors.white),
+            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('FONTSIZE', (0, 0), (-1, 0), 8),
+            ('FONTNAME', (0, 1), (-1, -1), 'Helvetica'),
+            ('FONTSIZE', (0, 1), (-1, -1), 9),
+            ('ROWBACKGROUNDS', (0, 1), (-1, -1), [rl_colors.white, light_grey]),
+            ('GRID', (0, 0), (-1, -1), 0.5, border_grey),
+            ('TOPPADDING', (0, 0), (-1, -1), 7),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 7),
+            ('LEFTPADDING', (0, 0), (-1, -1), 10),
+        ]))
+        elements.append(phys_table)
+        
+        # ==================== MINIMAL FOOTER ====================
+        
+        elements.append(Spacer(1, 0.25*inch))
+        
+        # Simple line separator
+        footer_line = Table([['']], colWidths=[6.5*inch])
+        footer_line.setStyle(TableStyle([('LINEABOVE', (0, 0), (-1, 0), 0.5, border_grey)]))
+        elements.append(footer_line)
+        elements.append(Spacer(1, 0.08*inch))
+        
+        # Minimal footer - single line
+        footer_text = f'''
+        <para alignment="center">
+            <font name="Helvetica" size="7" color="#999999">
+            LUMIBRIGHT | www.lumibright.com | Document: {request.order_code} | Generated: {datetime.now(timezone.utc).strftime("%Y-%m-%d")}
+            </font>
+        </para>
+        '''
+        elements.append(Paragraph(footer_text, ParagraphStyle('Footer', leading=9)))
+        
+        # Build PDF
+        doc.build(elements)
+        buffer.seek(0)
+        
+        return StreamingResponse(
+            buffer,
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": f"attachment; filename=LUMIBRIGHT_{request.order_code}_Datasheet.pdf"
+            }
+        )
+        
+    except Exception as e:
+        logger.error(f"Error generating datasheet: {e}")
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=f"Failed to generate datasheet: {str(e)}")
+        # Get product from database
+        product = await db.products.find_one({"product_id": product_id})
+        if not product:
+            raise HTTPException(status_code=404, detail="Product not found")
+        
+        # Create PDF in memory
+        buffer = BytesIO()
+        doc = SimpleDocTemplate(
+            buffer, 
+            pagesize=A4,
+            rightMargin=0.5*inch, 
+            leftMargin=0.5*inch,
+            topMargin=0.4*inch, 
+            bottomMargin=0.4*inch
+        )
+        
+        elements = []
+        styles = getSampleStyleSheet()
+        
+        # Professional color palette
+        brand_black = rl_colors.HexColor('#0A0A0A')
+        brand_yellow = rl_colors.HexColor('#FFDA00')
+        dark_grey = rl_colors.HexColor('#333333')
+        mid_grey = rl_colors.HexColor('#666666')
+        light_grey = rl_colors.HexColor('#F5F5F5')
+        border_grey = rl_colors.HexColor('#E0E0E0')
+        table_header_bg = rl_colors.HexColor('#2A2A2A')
+        
+        # ==================== HEADER WITH LOGO ====================
+        
+        # Create two-column header layout
+        header_data = []
+        
+        # Left side: Logo
+        logo_text = Paragraph(
+            '<font name="Helvetica-Bold" size="28" color="#0A0A0A">LUMI</font><font name="Helvetica-Bold" size="28" color="#FFDA00">BRIGHT</font>',
+            ParagraphStyle('LogoStyle', alignment=TA_LEFT, leading=32)
+        )
+        
+        # Right side: Document info
+        doc_info = Paragraph(
+            f'<font name="Helvetica" size="8" color="#666666">TECHNICAL DATASHEET<br/>Generated: {datetime.now(timezone.utc).strftime("%B %d, %Y")}<br/>Document Ref: {request.order_code}</font>',
+            ParagraphStyle('DocInfo', alignment=TA_RIGHT, leading=10)
+        )
+        
+        header_table = Table([[logo_text, doc_info]], colWidths=[4*inch, 3*inch])
+        header_table.setStyle(TableStyle([
+            ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+            ('TOPPADDING', (0, 0), (-1, -1), 0),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 8),
+        ]))
+        elements.append(header_table)
+        
+        # Tagline under logo
+        elements.append(Paragraph(
+            '<font name="Helvetica" size="7" color="#999999">INSPIRED BY LIGHT</font>',
+            ParagraphStyle('Tagline', alignment=TA_LEFT, spaceAfter=15)
+        ))
+        
+        # Separator line
+        line_table = Table([['']], colWidths=[7*inch])
+        line_table.setStyle(TableStyle([('LINEABOVE', (0, 0), (-1, 0), 2, brand_black)]))
+        elements.append(line_table)
+        elements.append(Spacer(1, 0.15*inch))
+        
+        # ==================== PRODUCT HEADER SECTION ====================
+        
+        # Product name and family
+        product_name = product.get('name', 'Professional Lighting Solution')
+        family = product.get('family', '')
+        category = product.get('category_slug', '').replace('-', ' ').title()
+        
+        # Main product title
+        elements.append(Paragraph(
+            f'<font name="Helvetica-Bold" size="18" color="#0A0A0A">{family}</font>',
+            ParagraphStyle('ProductFamily', alignment=TA_LEFT, spaceAfter=4)
+        ))
+        
+        elements.append(Paragraph(
+            f'<font name="Helvetica" size="14" color="#333333">{product_name}</font>',
+            ParagraphStyle('ProductName', alignment=TA_LEFT, spaceAfter=3)
+        ))
+        
+        # Category badge
+        if category:
+            elements.append(Paragraph(
+                f'<font name="Helvetica" size="8" color="#666666">{category}</font>',
+                ParagraphStyle('Category', alignment=TA_LEFT, spaceAfter=12)
+            ))
+        
+        # Prominent SKU display
+        elements.append(Paragraph(
+            f'<font name="Courier-Bold" size="16" color="#0A0A0A">SKU: {request.order_code}</font>',
+            ParagraphStyle('SKU', alignment=TA_LEFT, spaceAfter=8, spaceBefore=10, 
+                          backColor=light_grey, borderPadding=8, borderWidth=1, borderColor=border_grey)
+        ))
+        
+        elements.append(Spacer(1, 0.15*inch))
+        
+        # ==================== KEY FEATURES AT A GLANCE ====================
+        
+        elements.append(Paragraph(
+            '<font name="Helvetica-Bold" size="11" color="#0A0A0A">KEY FEATURES</font>',
+            ParagraphStyle('SectionHeading', spaceAfter=10, spaceBefore=8)
+        ))
+        
+        # Extract key features from configuration
+        feature_items = []
+        config = request.configuration
+        
+        if config.get('color_temperature'):
+            feature_items.append(f"• Color Temperature: <b>{config['color_temperature']}</b>")
+        if config.get('cri'):
+            feature_items.append(f"• Color Rendering Index: <b>CRI {config['cri']}</b>")
+        if config.get('beam_angle'):
+            feature_items.append(f"• Beam Angle: <b>{config['beam_angle']}</b>")
+        if config.get('body_finish'):
+            feature_items.append(f"• Body Finish: <b>{config['body_finish']}</b>")
+        if config.get('ip_rating'):
+            feature_items.append(f"• Protection Rating: <b>{config['ip_rating']}</b>")
+        if config.get('dimension'):
+            feature_items.append(f"• Dimensions: <b>{config['dimension']}</b>")
+        
+        # Add features in a highlighted box
+        features_text = '<br/>'.join(feature_items) if feature_items else 'Contact us for detailed specifications'
+        elements.append(Paragraph(
+            f'<font name="Helvetica" size="9" color="#333333">{features_text}</font>',
+            ParagraphStyle('Features', leading=14, leftIndent=10, spaceAfter=15,
+                          backColor=light_grey, borderPadding=12, borderWidth=1, borderColor=border_grey)
+        ))
+        
+        # ==================== SELECTED CONFIGURATION ====================
+        
+        elements.append(Paragraph(
+            '<font name="Helvetica-Bold" size="11" color="#0A0A0A">SELECTED CONFIGURATION</font>',
+            ParagraphStyle('SectionHeading', spaceAfter=10, spaceBefore=12)
+        ))
+        
+        option_labels = product.get('configurator', {}).get('option_labels', {})
+        config_data = [['<b>PARAMETER</b>', '<b>SELECTED VALUE</b>']]
+        
+        for key, value in config.items():
+            label = option_labels.get(key, key.replace('_', ' ').title())
+            config_data.append([label.upper(), str(value)])
+        
+        config_table = Table(config_data, colWidths=[2.5*inch, 4.5*inch])
+        config_table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), table_header_bg),
+            ('TEXTCOLOR', (0, 0), (-1, 0), rl_colors.white),
+            ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
+            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('FONTSIZE', (0, 0), (-1, 0), 9),
+            ('FONTNAME', (0, 1), (-1, -1), 'Helvetica'),
+            ('FONTSIZE', (0, 1), (-1, -1), 9),
+            ('ROWBACKGROUNDS', (0, 1), (-1, -1), [rl_colors.white, light_grey]),
+            ('GRID', (0, 0), (-1, -1), 0.5, border_grey),
+            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+            ('TOPPADDING', (0, 0), (-1, -1), 10),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 10),
+            ('LEFTPADDING', (0, 0), (-1, -1), 12),
+        ]))
+        elements.append(config_table)
+        elements.append(Spacer(1, 0.2*inch))
+        
+        # ==================== PHOTOMETRIC & ELECTRICAL DATA ====================
+        
+        elements.append(Paragraph(
+            '<font name="Helvetica-Bold" size="11" color="#0A0A0A">PHOTOMETRIC & ELECTRICAL SPECIFICATIONS</font>',
+            ParagraphStyle('SectionHeading', spaceAfter=10, spaceBefore=8)
+        ))
+        
+        photo_elec_data = [['<b>SPECIFICATION</b>', '<b>VALUE</b>']]
+        
+        # Try to extract from configuration or base specs
+        base_specs = product.get('base_specifications', {})
+        
+        # Photometric data
+        if config.get('lumen_output') or config.get('wattage'):
+            lumen = config.get('lumen_output', 'Contact for details')
+            wattage = config.get('wattage', 'Contact for details')
+            if lumen != 'Contact for details' and wattage != 'Contact for details':
+                try:
+                    efficacy = f"{float(lumen)/float(wattage):.1f} lm/W"
+                except:
+                    efficacy = 'Contact for details'
+            else:
+                efficacy = 'Contact for details'
+            photo_elec_data.append(['Luminous Flux', f'{lumen} lm' if lumen != 'Contact for details' else lumen])
+            photo_elec_data.append(['Power Consumption', f'{wattage} W' if wattage != 'Contact for details' else wattage])
+            photo_elec_data.append(['Efficacy', efficacy])
+        else:
+            photo_elec_data.append(['Luminous Flux', 'Contact for specific configuration'])
+            photo_elec_data.append(['Power Consumption', 'Contact for specific configuration'])
+            photo_elec_data.append(['Efficacy', 'Contact for specific configuration'])
+        
+        # CCT and CRI
+        if config.get('color_temperature'):
+            photo_elec_data.append(['Color Temperature (CCT)', config['color_temperature']])
+        if config.get('cri'):
+            photo_elec_data.append(['Color Rendering Index (CRI)', f'>{config["cri"]}'])
+        
+        # Beam angle
+        if config.get('beam_angle'):
+            photo_elec_data.append(['Beam Angle', config['beam_angle']])
+        
+        # Electrical
+        photo_elec_data.append(['Input Voltage', '100-277V AC' if not config.get('voltage') else config['voltage']])
+        photo_elec_data.append(['Frequency', '50/60 Hz'])
+        photo_elec_data.append(['Power Factor', '>0.90'])
+        
+        # Dimming
+        dimming_value = config.get('dimming', 'Standard 0-10V, DALI, PWM compatible')
+        photo_elec_data.append(['Dimming', dimming_value])
+        
+        photo_table = Table(photo_elec_data, colWidths=[2.5*inch, 4.5*inch])
+        photo_table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), table_header_bg),
+            ('TEXTCOLOR', (0, 0), (-1, 0), rl_colors.white),
+            ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
+            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('FONTSIZE', (0, 0), (-1, 0), 9),
+            ('FONTNAME', (0, 1), (-1, -1), 'Helvetica'),
+            ('FONTSIZE', (0, 1), (-1, -1), 9),
+            ('ROWBACKGROUNDS', (0, 1), (-1, -1), [rl_colors.white, light_grey]),
+            ('GRID', (0, 0), (-1, -1), 0.5, border_grey),
+            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+            ('TOPPADDING', (0, 0), (-1, -1), 10),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 10),
+            ('LEFTPADDING', (0, 0), (-1, -1), 12),
+        ]))
+        elements.append(photo_table)
+        elements.append(Spacer(1, 0.2*inch))
+        
+        # ==================== PHYSICAL & ENVIRONMENTAL ====================
+        
+        elements.append(Paragraph(
+            '<font name="Helvetica-Bold" size="11" color="#0A0A0A">PHYSICAL & ENVIRONMENTAL SPECIFICATIONS</font>',
+            ParagraphStyle('SectionHeading', spaceAfter=10, spaceBefore=8)
+        ))
+        
+        phys_env_data = [['<b>SPECIFICATION</b>', '<b>VALUE</b>']]
+        
+        # Dimensions
+        if config.get('dimension'):
+            phys_env_data.append(['Dimensions (L×W×H)', config['dimension']])
+        else:
+            phys_env_data.append(['Dimensions', 'See product drawings'])
+        
+        # Weight
+        phys_env_data.append(['Weight', 'Contact for details'])
+        
+        # Materials
+        if config.get('body_finish'):
+            phys_env_data.append(['Housing Material', 'Die-cast aluminum'])
+            phys_env_data.append(['Finish', config['body_finish']])
+        
+        # IP Rating
+        if config.get('ip_rating'):
+            phys_env_data.append(['Ingress Protection', config['ip_rating']])
+        else:
+            phys_env_data.append(['Ingress Protection', 'IP20 (Indoor)'])
+        
+        # Operating conditions
+        phys_env_data.append(['Operating Temperature', '-20°C to +50°C'])
+        phys_env_data.append(['Storage Temperature', '-40°C to +85°C'])
+        
+        # Certifications
+        phys_env_data.append(['Certifications', 'CE, RoHS compliant'])
+        phys_env_data.append(['Safety Standards', 'EN 60598-1, EN 60598-2'])
+        phys_env_data.append(['Warranty', '5 Years'])
+        
+        phys_table = Table(phys_env_data, colWidths=[2.5*inch, 4.5*inch])
+        phys_table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), table_header_bg),
+            ('TEXTCOLOR', (0, 0), (-1, 0), rl_colors.white),
+            ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
+            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('FONTSIZE', (0, 0), (-1, 0), 9),
+            ('FONTNAME', (0, 1), (-1, -1), 'Helvetica'),
+            ('FONTSIZE', (0, 1), (-1, -1), 9),
+            ('ROWBACKGROUNDS', (0, 1), (-1, -1), [rl_colors.white, light_grey]),
+            ('GRID', (0, 0), (-1, -1), 0.5, border_grey),
+            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+            ('TOPPADDING', (0, 0), (-1, -1), 10),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 10),
+            ('LEFTPADDING', (0, 0), (-1, -1), 12),
+        ]))
+        elements.append(phys_table)
+        elements.append(Spacer(1, 0.2*inch))
+        
+        # ==================== APPLICATION & INSTALLATION ====================
+        
+        app_mount_data = []
+        
+        applications = product.get('application_slugs', [])
+        if applications:
+            app_text = ', '.join([app.replace('-', ' ').title() for app in applications])
+            app_mount_data.append(['<b>Recommended Applications</b>', app_text])
+        
+        mounting = product.get('mounting_types', [])
+        if mounting:
+            mount_text = ', '.join(mounting)
+            app_mount_data.append(['<b>Mounting Options</b>', mount_text])
+        
+        if product.get('collection_slug'):
+            collection_name = product['collection_slug'].replace('-', ' ').title()
+            app_mount_data.append(['<b>Product Collection</b>', collection_name])
+        
+        if app_mount_data:
+            elements.append(Paragraph(
+                '<font name="Helvetica-Bold" size="11" color="#0A0A0A">APPLICATION & INSTALLATION</font>',
+                ParagraphStyle('SectionHeading', spaceAfter=10, spaceBefore=8)
+            ))
+            
+            app_table = Table(app_mount_data, colWidths=[2.5*inch, 4.5*inch])
+            app_table.setStyle(TableStyle([
+                ('BACKGROUND', (0, 0), (0, -1), light_grey),
+                ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
+                ('FONTNAME', (0, 0), (-1, -1), 'Helvetica'),
+                ('FONTSIZE', (0, 0), (-1, -1), 9),
+                ('GRID', (0, 0), (-1, -1), 0.5, border_grey),
+                ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+                ('TOPPADDING', (0, 0), (-1, -1), 10),
+                ('BOTTOMPADDING', (0, 0), (-1, -1), 10),
+                ('LEFTPADDING', (0, 0), (-1, -1), 12),
+            ]))
+            elements.append(app_table)
+        
+        # ==================== FOOTER ====================
+        
+        elements.append(Spacer(1, 0.3*inch))
+        
+        # Footer separator
+        footer_line = Table([['']], colWidths=[7*inch])
+        footer_line.setStyle(TableStyle([('LINEABOVE', (0, 0), (-1, 0), 1, border_grey)]))
+        elements.append(footer_line)
+        elements.append(Spacer(1, 0.1*inch))
+        
+        # Footer content - Professional contact info
+        footer_content = f'''
+        <para alignment="center">
+            <font name="Helvetica-Bold" size="9" color="#0A0A0A">LUMIBRIGHT</font><br/>
+            <font name="Helvetica" size="7" color="#666666">Professional Architectural Lighting Solutions</font><br/>
+            <font name="Helvetica" size="7" color="#666666">www.lumibright.com | info@lumibright.com | +1 (800) 123-4567</font><br/>
+            <font name="Helvetica" size="6" color="#999999">
+            This technical datasheet is provided for reference purposes. All specifications are nominal and subject to change without notice.
+            For detailed photometric data (IES/LDT files), installation instructions, and project-specific requirements, please contact our technical support team.
+            © {datetime.now().year} LUMIBRIGHT. All rights reserved.
+            </font>
+        </para>
+        '''
+        elements.append(Paragraph(footer_content, ParagraphStyle('Footer', leading=10)))
+        
+        # Build PDF
+        doc.build(elements)
+        buffer.seek(0)
+        
+        return StreamingResponse(
+            buffer,
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": f"attachment; filename=LUMIBRIGHT_Datasheet_{request.order_code}.pdf"
+            }
+        )
+        
+    except Exception as e:
+        logger.error(f"Error generating datasheet: {e}")
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=f"Failed to generate datasheet: {str(e)}")
+
+
+# ============= PRODUCT FILTERS ==========
+# ============= CONTENT MANAGEMENT ENDPOINTS (Admin) =============
+
+# Projects
+@api_router.get("/projects")
+async def list_projects(
+    search: Optional[str] = None,
+    sector: Optional[str] = None,
+    published: Optional[bool] = None,
+    featured: Optional[bool] = None,
+    skip: int = 0,
+    limit: int = 20,
+):
+    """List projects with filtering"""
+    query = {}
+    if search:
+        query["$or"] = [
+            {"title": {"$regex": search, "$options": "i"}},
+            {"excerpt": {"$regex": search, "$options": "i"}},
+            {"location": {"$regex": search, "$options": "i"}},
+        ]
+    if sector:
+        query["sector"] = sector
+    if published is not None:
+        query["published"] = published
+    if featured is not None:
+        query["is_featured"] = featured
+    
+    total = await db.projects.count_documents(query)
+    projects = await db.projects.find(query, {"_id": 0}).sort("created_at", -1).skip(skip).limit(limit).to_list(limit)
+    
+    return {
+        "projects": serialize_doc(projects),
+        "total": total,
+        "skip": skip,
+        "limit": limit,
+    }
+
+
+@api_router.post("/projects")
+async def create_project(project: ProjectCreate):
+    """Create a new project"""
+    from models import ProjectCreate
+    project_id = str(uuid.uuid4())
+    project_doc = {
+        "project_id": project_id,
+        **project.model_dump(),
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+    }
+    await db.projects.insert_one(project_doc)
+    return {"project_id": project_id, "message": "Project created"}
+
+
+@api_router.get("/projects/{project_id}")
+async def get_project(project_id: str):
+    """Get a single project by ID"""
+    project = await db.projects.find_one({"project_id": project_id}, {"_id": 0})
+    if not project:
+        raise HTTPException(404, "Project not found")
+    return serialize_doc(project)
+
+
+@api_router.put("/projects/{project_id}")
+async def update_project(project_id: str, update: ProjectUpdate):
+    """Update a project"""
+    from models import ProjectUpdate
+    existing = await db.projects.find_one({"project_id": project_id})
+    if not existing:
+        raise HTTPException(404, "Project not found")
+    
+    update_data = {k: v for k, v in update.model_dump(exclude_unset=True).items() if v is not None}
+    update_data["updated_at"] = datetime.now(timezone.utc).isoformat()
+    
+    await db.projects.update_one({"project_id": project_id}, {"$set": update_data})
+    return {"message": "Project updated"}
+
+
+@api_router.delete("/projects/{project_id}")
+async def delete_project(project_id: str):
+    """Delete a project"""
+    result = await db.projects.delete_one({"project_id": project_id})
+    if result.deleted_count == 0:
+        raise HTTPException(404, "Project not found")
+    return {"message": "Project deleted"}
+
+
+@api_router.post("/projects/{project_id}/publish")
+async def publish_project(project_id: str):
+    """Publish or unpublish a project"""
+    project = await db.projects.find_one({"project_id": project_id})
+    if not project:
+        raise HTTPException(404, "Project not found")
+    
+    new_status = not project.get("published", False)
+    update_data = {
+        "published": new_status,
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+    }
+    if new_status and not project.get("published_at"):
+        update_data["published_at"] = datetime.now(timezone.utc).isoformat()
+    
+    await db.projects.update_one({"project_id": project_id}, {"$set": update_data})
+    return {"published": new_status}
+
+
+# Downloads
+@api_router.get("/downloads")
+async def list_downloads(
+    search: Optional[str] = None,
+    category: Optional[str] = None,
+    file_type: Optional[str] = None,
+    brand: Optional[str] = None,
+    published: Optional[bool] = None,
+    skip: int = 0,
+    limit: int = 50,
+):
+    """List downloads with filtering"""
+    query = {}
+    if search:
+        query["$or"] = [
+            {"title": {"$regex": search, "$options": "i"}},
+            {"description": {"$regex": search, "$options": "i"}},
+            {"tags": {"$regex": search, "$options": "i"}},
+        ]
+    if category:
+        query["category"] = category
+    if file_type:
+        query["file_type"] = file_type
+    if brand:
+        query["brand"] = brand
+    if published is not None:
+        query["published"] = published
+    
+    total = await db.downloads.count_documents(query)
+    downloads = await db.downloads.find(query, {"_id": 0}).sort("created_at", -1).skip(skip).limit(limit).to_list(limit)
+    
+    return {
+        "downloads": serialize_doc(downloads),
+        "total": total,
+        "skip": skip,
+        "limit": limit,
+    }
+
+
+@api_router.post("/downloads")
+async def create_download(download: DownloadCreate):
+    """Create a new download"""
+    from models import DownloadCreate
+    download_id = str(uuid.uuid4())
+    download_doc = {
+        "download_id": download_id,
+        **download.model_dump(),
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+    }
+    await db.downloads.insert_one(download_doc)
+    return {"download_id": download_id, "message": "Download created"}
+
+
+@api_router.get("/downloads/{download_id}")
+async def get_download(download_id: str):
+    """Get a single download by ID"""
+    download = await db.downloads.find_one({"download_id": download_id}, {"_id": 0})
+    if not download:
+        raise HTTPException(404, "Download not found")
+    return serialize_doc(download)
+
+
+@api_router.put("/downloads/{download_id}")
+async def update_download(download_id: str, update: DownloadUpdate):
+    """Update a download"""
+    from models import DownloadUpdate
+    existing = await db.downloads.find_one({"download_id": download_id})
+    if not existing:
+        raise HTTPException(404, "Download not found")
+    
+    update_data = {k: v for k, v in update.model_dump(exclude_unset=True).items() if v is not None}
+    update_data["updated_at"] = datetime.now(timezone.utc).isoformat()
+    
+    await db.downloads.update_one({"download_id": download_id}, {"$set": update_data})
+    return {"message": "Download updated"}
+
+
+@api_router.delete("/downloads/{download_id}")
+async def delete_download(download_id: str):
+    """Delete a download"""
+    result = await db.downloads.delete_one({"download_id": download_id})
+    if result.deleted_count == 0:
+        raise HTTPException(404, "Download not found")
+    return {"message": "Download deleted"}
+
+
+# News Posts
+@api_router.get("/news")
+async def list_news(
+    search: Optional[str] = None,
+    category: Optional[str] = None,
+    tag: Optional[str] = None,
+    published: Optional[bool] = None,
+    skip: int = 0,
+    limit: int = 20,
+):
+    """List news posts with filtering"""
+    query = {}
+    if search:
+        query["$or"] = [
+            {"title": {"$regex": search, "$options": "i"}},
+            {"excerpt": {"$regex": search, "$options": "i"}},
+            {"content": {"$regex": search, "$options": "i"}},
+        ]
+    if category:
+        query["categories"] = category
+    if tag:
+        query["tags"] = tag
+    if published is not None:
+        query["published"] = published
+    
+    total = await db.news_posts.count_documents(query)
+    news = await db.news_posts.find(query, {"_id": 0}).sort("created_at", -1).skip(skip).limit(limit).to_list(limit)
+    
+    return {
+        "news": serialize_doc(news),
+        "total": total,
+        "skip": skip,
+        "limit": limit,
+    }
+
+
+@api_router.post("/news")
+async def create_news_post(post: NewsPostCreate):
+    """Create a new news post"""
+    from models import NewsPostCreate
+    post_id = str(uuid.uuid4())
+    post_doc = {
+        "post_id": post_id,
+        **post.model_dump(),
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+    }
+    await db.news_posts.insert_one(post_doc)
+    return {"post_id": post_id, "message": "News post created"}
+
+
+@api_router.get("/news/{post_id}")
+async def get_news_post(post_id: str):
+    """Get a single news post by ID"""
+    post = await db.news_posts.find_one({"post_id": post_id}, {"_id": 0})
+    if not post:
+        raise HTTPException(404, "News post not found")
+    return serialize_doc(post)
+
+
+@api_router.put("/news/{post_id}")
+async def update_news_post(post_id: str, update: NewsPostUpdate):
+    """Update a news post"""
+    from models import NewsPostUpdate
+    existing = await db.news_posts.find_one({"post_id": post_id})
+    if not existing:
+        raise HTTPException(404, "News post not found")
+    
+    update_data = {k: v for k, v in update.model_dump(exclude_unset=True).items() if v is not None}
+    update_data["updated_at"] = datetime.now(timezone.utc).isoformat()
+    
+    await db.news_posts.update_one({"post_id": post_id}, {"$set": update_data})
+    return {"message": "News post updated"}
+
+
+@api_router.delete("/news/{post_id}")
+async def delete_news_post(post_id: str):
+    """Delete a news post"""
+    result = await db.news_posts.delete_one({"post_id": post_id})
+    if result.deleted_count == 0:
+        raise HTTPException(404, "News post not found")
+    return {"message": "News post deleted"}
+
+
+@api_router.post("/news/{post_id}/publish")
+async def publish_news_post(post_id: str):
+    """Publish or unpublish a news post"""
+    post = await db.news_posts.find_one({"post_id": post_id})
+    if not post:
+        raise HTTPException(404, "News post not found")
+    
+    new_status = not post.get("published", False)
+    update_data = {
+        "published": new_status,
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+    }
+    if new_status and not post.get("published_at"):
+        update_data["published_at"] = datetime.now(timezone.utc).isoformat()
+    
+    await db.news_posts.update_one({"post_id": post_id}, {"$set": update_data})
+    return {"published": new_status}
+
+
+# ============= PUBLIC CATALOG ENDPOINTS (no auth) =============
+
+@api_router.get("/public/brands")
+async def public_get_brands():
+    """Public brands list - Returns all 13 sub-brands for landing page"""
+    brands = await db.brands.find({}, {"_id": 0}).sort("name", 1).to_list(20)
+    result = []
+    for b in brands:
+        # Count products for this brand
+        prod_count = await db.products.count_documents({"brand_slug": b["slug"]})
+        b["product_count"] = prod_count
+        b["category_count"] = len(b.get("categories", []))
+        result.append(serialize_doc(b))
+    return result
+
+
+@api_router.get("/public/brands/{slug}")
+async def public_get_brand(slug: str):
+    """Public brand detail with its categories - For brand detail page"""
+    brand = await db.brands.find_one({"slug": slug}, {"_id": 0})
+    if not brand:
+        raise HTTPException(404, "Brand not found")
+    
+    # Return brand with its embedded categories
+    brand["total_products"] = await db.products.count_documents({"collection_slug": slug})
+    
+    # Add product count for each category
+    categories_with_counts = []
+    for cat_name in brand.get("categories", []):
+        cat_slug = cat_name.lower().replace(" ", "-")
+        prod_count = await db.products.count_documents({
+            "collection_slug": slug,
+            "category_slug": cat_slug
+        })
+        categories_with_counts.append({
+            "name": cat_name,
+            "slug": cat_slug,
+            "product_count": prod_count
+        })
+    
+    brand["categories_with_counts"] = categories_with_counts
+    return serialize_doc(brand)
+
+
+@api_router.get("/public/brands/{brand_slug}/categories/{category_slug}")
+async def public_get_category_products(
+    brand_slug: str,
+    category_slug: str,
+    page: int = 1,
+    limit: int = 24,
+    search: Optional[str] = None,
+    # DeltaLight-style filters
+    location: Optional[str] = None,
+    fixation: Optional[str] = None,
+    installation: Optional[str] = None,
+    shape: Optional[str] = None,
+    light_source: Optional[str] = None,
+    dimming_method: Optional[str] = None,
+    finishing_colour: Optional[str] = None,
+    ip_rating: Optional[str] = None,
+    cri_min: Optional[int] = None,
+    cct: Optional[str] = None,
+    beam_angle: Optional[str] = None,
+    led_lm_min: Optional[int] = None,
+    efficacy_min: Optional[int] = None,
+):
+    """Get products for a specific brand + category with DeltaLight-style filters"""
+    query = {"collection_slug": brand_slug, "category_slug": category_slug}
+    
+    if search:
+        query["name"] = {"$regex": search, "$options": "i"}
+    
+    # Apply filters on product specifications
+    if location:
+        query["specs.location"] = location
+    if fixation:
+        query["specs.fixation"] = fixation
+    if installation:
+        query["specs.installation"] = installation
+    if shape:
+        query["specs.shape"] = shape
+    if light_source:
+        query["specs.light_source"] = light_source
+    if dimming_method:
+        query["specs.dimming_method"] = dimming_method
+    if finishing_colour:
+        query["specs.finishing_colour"] = finishing_colour
+    if ip_rating:
+        query["specs.ip_rating"] = ip_rating
+    if cri_min:
+        query["specs.cri"] = {"$gte": cri_min}
+    if cct:
+        query["specs.cct"] = cct
+    if beam_angle:
+        query["specs.beam_angle"] = beam_angle
+    if led_lm_min:
+        query["specs.led_lm"] = {"$gte": led_lm_min}
+    if efficacy_min:
+        query["specs.efficacy"] = {"$gte": efficacy_min}
+    
+    skip = (page - 1) * limit
+    total = await db.products.count_documents(query)
+    products = await db.products.find(query, {"_id": 0}).sort("name", 1).skip(skip).limit(limit).to_list(limit)
+    
+    return {
+        "items": serialize_doc(products),
+        "total": total,
+        "page": page,
+        "limit": limit,
+        "pages": (total + limit - 1) // limit,
+    }
+
+
+@api_router.get("/public/products/{brand_slug}/{category_slug}/{product_slug}")
+async def public_get_product_detail(brand_slug: str, category_slug: str, product_slug: str):
+    """Super detailed product page - DeltaLight/LEDFlex style"""
+    product = await db.products.find_one({
+        "brand_slug": brand_slug,
+        "category_slug": category_slug,
+        "slug": product_slug
+    }, {"_id": 0})
+    
+    if not product:
+        raise HTTPException(404, "Product not found")
+    
+    # Get related products from same category
+    related = await db.products.find(
+        {
+            "brand_slug": brand_slug,
+            "category_slug": category_slug,
+            "slug": {"$ne": product_slug}
+        },
+        {"_id": 0, "name": 1, "slug": 1, "main_image": 1, "specs": 1}
+    ).limit(4).to_list(4)
+    
+    product["related_products"] = serialize_doc(related)
+    return serialize_doc(product)
+
+
+@api_router.get("/public/catalog")
+async def public_catalog(
+    page: int = 1,
+    limit: int = 24,
+    search: Optional[str] = None,
+    brand: Optional[str] = None,
+    category: Optional[str] = None,
+    subcategory: Optional[str] = None,
+    location: Optional[str] = None,
+    ip_rating: Optional[str] = None,
+    dimmable: Optional[str] = None,
+    cri_min: Optional[int] = None,
+    cct: Optional[str] = None,
+    beam_angle: Optional[str] = None,
+    wattage_min: Optional[int] = None,
+    wattage_max: Optional[int] = None,
+    sort: Optional[str] = "name",
+):
+    """Public product catalog with advanced filtering"""
+    query = {}
+    
+    if search:
+        query["name"] = {"$regex": search, "$options": "i"}
+    if brand:
+        query["category"] = brand
+    if subcategory:
+        query["subcategory"] = subcategory
+    if location:
+        if location == "indoor":
+            query["category"] = {"$regex": "indoor|retro|deco|arc|sys", "$options": "i"}
+        elif location == "outdoor":
+            query["category"] = {"$regex": "outdoor|villa|solar|brick", "$options": "i"}
+    
+    # Advanced filters on ai_structured_specs
+    if ip_rating:
+        query["$or"] = [
+            {"ai_structured_specs.ip_rating": ip_rating},
+            {"specs.IP Rating": {"$regex": ip_rating, "$options": "i"}},
+        ]
+    if dimmable and dimmable.lower() == "true":
+        query["$or"] = query.get("$or", []) + [
+            {"ai_structured_specs.dimmable": True},
+            {"specs.Dimmable": {"$regex": "yes", "$options": "i"}},
+        ]
+    if cri_min:
+        query["ai_structured_specs.cri"] = {"$gte": cri_min}
+    if cct:
+        query["$or"] = query.get("$or", []) + [
+            {"ai_structured_specs.cct_options": {"$in": [int(c) for c in cct.split(",") if c.isdigit()]}},
+        ]
+    
+    # Sorting
+    sort_field = "name"
+    sort_dir = 1
+    if sort == "newest":
+        sort_field = "scraped_at"
+        sort_dir = -1
+    elif sort == "name_desc":
+        sort_field = "name"
+        sort_dir = -1
+    
+    skip = (page - 1) * limit
+    total = await db.products.count_documents(query)
+    products = await db.products.find(query, {"_id": 0}).sort(sort_field, sort_dir).skip(skip).limit(limit).to_list(limit)
+    
+    return {
+        "items": serialize_doc(products),
+        "total": total,
+        "page": page,
+        "limit": limit,
+        "pages": (total + limit - 1) // limit,
+    }
+
+
+@api_router.get("/public/catalog/facets")
+async def public_catalog_facets():
+    """Get available filter facets with counts"""
+    # Brand facets
+    brand_pipeline = [
+        {"$group": {"_id": "$category", "count": {"$sum": 1}}},
+        {"$sort": {"_id": 1}},
+    ]
+    brand_facets = await db.products.aggregate(brand_pipeline).to_list(100)
+    
+    # Subcategory facets
+    subcat_pipeline = [
+        {"$group": {"_id": "$subcategory", "count": {"$sum": 1}}},
+        {"$sort": {"_id": 1}},
+    ]
+    subcat_facets = await db.products.aggregate(subcat_pipeline).to_list(200)
+    
+    # Location facets
+    indoor_count = await db.products.count_documents({"category": {"$regex": "indoor|retro|deco|arc|sys", "$options": "i"}})
+    outdoor_count = await db.products.count_documents({"category": {"$regex": "outdoor|villa|solar|brick", "$options": "i"}})
+    
+    return {
+        "brands": [{"value": f["_id"], "count": f["count"]} for f in brand_facets if f["_id"]],
+        "subcategories": [{"value": f["_id"], "count": f["count"]} for f in subcat_facets if f["_id"]],
+        "locations": [
+            {"value": "indoor", "label": "Indoor", "count": indoor_count},
+            {"value": "outdoor", "label": "Outdoor", "count": outdoor_count},
+        ],
+    }
+
+
+@api_router.get("/public/product/{product_id}")
+async def public_get_product(product_id: str):
+    """Public product detail"""
+    product = await db.products.find_one({"product_id": product_id}, {"_id": 0})
+    if not product:
+        raise HTTPException(404, "Product not found")
+    
+    # Get related products (same subcategory)
+    related = []
+    if product.get("subcategory"):
+        related = await db.products.find(
+            {"subcategory": product["subcategory"], "product_id": {"$ne": product_id}},
+            {"_id": 0, "name": 1, "image_url": 1, "product_id": 1, "category": 1, "subcategory": 1, "sku": 1}
+        ).limit(8).to_list(8)
+    
+    product["related_products"] = serialize_doc(related)
+    return serialize_doc(product)
+
+
+@api_router.get("/public/stats")
+async def public_stats():
+    """Public site stats"""
+    return {
+        "brands": await db.brands.count_documents({}),
+        "products": await db.products.count_documents({}),
+        "categories": await db.categories.count_documents({}),
+    }
+
+
+
+
+# ============= PUBLIC CONTENT ENDPOINTS (no auth) =============
+
+# Public Projects
+@api_router.get("/public/projects")
+async def public_list_projects(
+    search: Optional[str] = None,
+    sector: Optional[str] = None,
+    featured: Optional[bool] = None,
+    skip: int = 0,
+    limit: int = 20,
+):
+    """Public projects list (published only)"""
+    query = {"published": True}
+    if search:
+        query["$or"] = [
+            {"title": {"$regex": search, "$options": "i"}},
+            {"excerpt": {"$regex": search, "$options": "i"}},
+            {"location": {"$regex": search, "$options": "i"}},
+        ]
+    if sector:
+        query["sector"] = sector
+    if featured is not None:
+        query["is_featured"] = featured
+    
+    total = await db.projects.count_documents(query)
+    projects = await db.projects.find(
+        query,
+        {"_id": 0, "content": 0}  # Exclude full content for list view
+    ).sort("published_at", -1).skip(skip).limit(limit).to_list(limit)
+    
+    return {
+        "projects": serialize_doc(projects),
+        "total": total,
+        "skip": skip,
+        "limit": limit,
+    }
+
+
+@api_router.get("/public/projects/sectors")
+async def public_get_sectors():
+    """Get list of available sectors"""
+    sectors = await db.projects.distinct("sector", {"published": True})
+    return {"sectors": [s for s in sectors if s]}
+
+
+@api_router.get("/public/projects/{slug}")
+async def public_get_project(slug: str):
+    """Get a single published project by slug"""
+    project = await db.projects.find_one({"slug": slug, "published": True}, {"_id": 0})
+    if not project:
+        raise HTTPException(404, "Project not found")
+    return serialize_doc(project)
+
+
+# Public Downloads
+@api_router.get("/public/downloads")
+async def public_list_downloads(
+    search: Optional[str] = None,
+    category: Optional[str] = None,
+    file_type: Optional[str] = None,
+    brand: Optional[str] = None,
+    tags: Optional[str] = None,
+    skip: int = 0,
+    limit: int = 50,
+):
+    """Public downloads list (published only)"""
+    query = {"published": True}
+    if search:
+        query["$or"] = [
+            {"title": {"$regex": search, "$options": "i"}},
+            {"description": {"$regex": search, "$options": "i"}},
+        ]
+    if category:
+        query["category"] = category
+    if file_type:
+        query["file_type"] = file_type
+    if brand:
+        query["brand"] = brand
+    if tags:
+        query["tags"] = {"$in": tags.split(",")}
+    
+    total = await db.downloads.count_documents(query)
+    downloads = await db.downloads.find(query, {"_id": 0}).sort("created_at", -1).skip(skip).limit(limit).to_list(limit)
+    
+    return {
+        "downloads": serialize_doc(downloads),
+        "total": total,
+        "skip": skip,
+        "limit": limit,
+    }
+
+
+@api_router.get("/public/downloads/categories")
+async def public_get_download_categories():
+    """Get list of download categories with counts"""
+    categories = await db.downloads.aggregate([
+        {"$match": {"published": True}},
+        {"$group": {"_id": "$category", "count": {"$sum": 1}}},
+        {"$sort": {"_id": 1}}
+    ]).to_list(100)
+    return {"categories": [{"name": c["_id"], "count": c["count"]} for c in categories if c["_id"]]}
+
+
+# Public News
+@api_router.get("/public/news")
+async def public_list_news(
+    search: Optional[str] = None,
+    category: Optional[str] = None,
+    tag: Optional[str] = None,
+    skip: int = 0,
+    limit: int = 20,
+):
+    """Public news list (published only)"""
+    query = {"published": True}
+    if search:
+        query["$or"] = [
+            {"title": {"$regex": search, "$options": "i"}},
+            {"excerpt": {"$regex": search, "$options": "i"}},
+        ]
+    if category:
+        query["categories"] = category
+    if tag:
+        query["tags"] = tag
+    
+    total = await db.news.count_documents(query)
+    news = await db.news.find(
+        query,
+        {"_id": 0, "content": 0}  # Exclude full content for list view
+    ).sort("published_at", -1).skip(skip).limit(limit).to_list(limit)
+    
+    return {
+        "news": serialize_doc(news),
+        "total": total,
+        "skip": skip,
+        "limit": limit,
+    }
+
+
+@api_router.get("/public/news/categories")
+async def public_get_news_categories():
+    """Get list of news categories"""
+    categories = await db.news.distinct("categories", {"published": True})
+    return {"categories": [c for c in categories if c]}
+
+
+@api_router.get("/public/news/tags")
+async def public_get_news_tags():
+    """Get list of news tags"""
+    tags = await db.news.distinct("tags", {"published": True})
+    return {"tags": [t for t in tags if t]}
+
+
+@api_router.get("/public/news/{slug}")
+async def public_get_news_post(slug: str):
+    """Get a single published news post by slug"""
+    post = await db.news.find_one({"slug": slug, "published": True}, {"_id": 0})
+    if not post:
+        raise HTTPException(404, "News post not found")
+    return serialize_doc(post)
+
+
+from configurator_data import CONFIGURABLE_FAMILIES
+from configurator_ai import generate_config_datasheet
+
+
+# ============= CONFIGURATOR ENDPOINTS =============
+
+@api_router.get("/public/configurator/families")
+async def get_configurator_families():
+    """Get all configurable product families"""
+    return [{
+        "family_id": f["family_id"],
+        "name": f["name"],
+        "brand": f["brand"],
+        "description": f["description"],
+        "image": f["image"],
+        "step_count": len(f["steps"]),
+    } for f in CONFIGURABLE_FAMILIES]
+
+
+@api_router.get("/public/configurator/families/{family_id}")
+async def get_configurator_family(family_id: str):
+    """Get full family definition with steps, options, and constraints"""
+    family = next((f for f in CONFIGURABLE_FAMILIES if f["family_id"] == family_id), None)
+    if not family:
+        raise HTTPException(404, "Family not found")
+    return family
+
+
+@api_router.post("/public/configurator/validate")
+async def validate_configuration(data: dict):
+    """Validate a configuration and return constraint messages"""
+    family_id = data.get("family_id")
+    selections = data.get("selections", {})
+    
+    family = next((f for f in CONFIGURABLE_FAMILIES if f["family_id"] == family_id), None)
+    if not family:
+        raise HTTPException(404, "Family not found")
+    
+    messages = []
+    disabled = {}
+    for constraint in family.get("constraints", []):
+        if_step = constraint["if_step"]
+        if_option = constraint["if_option"]
+        if selections.get(if_step) == if_option:
+            then_step = constraint["then_step"]
+            if then_step not in disabled:
+                disabled[then_step] = []
+            disabled[then_step].extend(constraint["disabled_options"])
+            messages.append({
+                "step": then_step,
+                "message": constraint["message"],
+                "type": "warning",
+            })
+    
+    return {"valid": True, "disabled_options": disabled, "messages": messages}
+
+
+@api_router.post("/public/configurator/generate-code")
+async def generate_config_code(data: dict):
+    """Generate configuration code and BOM"""
+    family_id = data.get("family_id")
+    selections = data.get("selections", {})
+    
+    family = next((f for f in CONFIGURABLE_FAMILIES if f["family_id"] == family_id), None)
+    if not family:
+        raise HTTPException(404, "Family not found")
+    
+    code_parts = [family["code_prefix"]]
+    for step in family["steps"]:
+        sel = selections.get(step["step_id"], "")
+        if sel:
+            opt = next((o for o in step["options"] if o["id"] == sel), None)
+            if opt:
+                code_parts.append(str(opt["id"]).upper())
+    config_code = "-".join(code_parts)
+    
+    bom = []
+    for item_template in family.get("bom_template", []):
+        item_name = item_template["item"]
+        sku = item_template["sku"]
+        for step_id, sel_id in selections.items():
+            opt = None
+            for step in family["steps"]:
+                if step["step_id"] == step_id:
+                    opt = next((o for o in step["options"] if o["id"] == sel_id), None)
+                    break
+            if opt:
+                label = opt.get("label", sel_id)
+                item_name = item_name.replace(f"{{{step_id}}}", str(label))
+                sku = sku.replace(f"{{{step_id}}}", str(sel_id).upper())
+            else:
+                item_name = item_name.replace(f"{{{step_id}}}", str(sel_id))
+                sku = sku.replace(f"{{{step_id}}}", str(sel_id).upper())
+        bom.append({"item": item_name, "sku": sku, "qty": item_template["qty"]})
+    
+    selection_labels = {}
+    for step in family["steps"]:
+        sel_id = selections.get(step["step_id"])
+        if sel_id:
+            opt = next((o for o in step["options"] if o["id"] == sel_id), None)
+            selection_labels[step["name"]] = opt["label"] if opt else sel_id
+    
+    return {
+        "config_code": config_code,
+        "bom": bom,
+        "selection_labels": selection_labels,
+        "family_name": family["name"],
+        "family_brand": family["brand"],
+    }
+
+
+@api_router.post("/public/configurator/save")
+async def save_configuration(data: dict):
+    """Save a configuration and return a shareable ID"""
+    config_id = str(uuid.uuid4())[:8]
+    config_doc = {
+        "config_id": config_id,
+        "family_id": data.get("family_id"),
+        "selections": data.get("selections", {}),
+        "config_code": data.get("config_code", ""),
+        "bom": data.get("bom", []),
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    await db.configurations.insert_one(config_doc)
+    return {"config_id": config_id}
+
+
+@api_router.get("/public/configurator/load/{config_id}")
+async def load_configuration(config_id: str):
+    """Load a saved configuration"""
+    config = await db.configurations.find_one({"config_id": config_id}, {"_id": 0})
+    if not config:
+        raise HTTPException(404, "Configuration not found")
+    return serialize_doc(config)
+
+
+@api_router.post("/public/configurator/generate-datasheet")
+async def configurator_generate_datasheet(data: dict):
+    """Generate AI datasheet for a configuration"""
+    family_id = data.get("family_id")
+    family = next((f for f in CONFIGURABLE_FAMILIES if f["family_id"] == family_id), None)
+    if not family:
+        raise HTTPException(404, "Family not found")
+    try:
+        datasheet = await generate_config_datasheet(
+            family, data.get("selections", {}), data.get("config_code", ""), data.get("bom", [])
+        )
+        return {"datasheet": datasheet}
+    except Exception as e:
+        logger.error(f"Config datasheet generation failed: {e}")
+        raise HTTPException(500, f"Datasheet generation failed: {str(e)}")
+
+
+# ============= HEALTH CHECK =============
+
+@api_router.get("/")
+async def root():
+    return {"message": "Lumibright CMS API", "status": "running"}
+
+
+# Include the router
+app.include_router(api_router)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_credentials=True,
+    allow_origins=os.environ.get('CORS_ORIGINS', '*').split(','),
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+@app.on_event("shutdown")
+async def shutdown_db_client():
+    client.close()

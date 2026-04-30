@@ -1,0 +1,548 @@
+{
+  "generated_at": 45164.189675825,
+  "total_images": 54,
+  "successful": 54,
+  "failed": 0,
+  "images": [
+    {
+      "id": "OFF-01",
+      "application": "offices",
+      "zone": "workstations",
+      "shot": "primary",
+      "path": "ai/applications/offices/workstations/primary.png",
+      "url": "/ai/applications/offices/workstations/primary.png",
+      "alt": "Offices - Workstations lighting showcase",
+      "success": true
+    },
+    {
+      "id": "OFF-02",
+      "application": "offices",
+      "zone": "workstations",
+      "shot": "alternate",
+      "path": "ai/applications/offices/workstations/alternate.png",
+      "url": "/ai/applications/offices/workstations/alternate.png",
+      "alt": "Offices - Workstations lighting showcase",
+      "success": true
+    },
+    {
+      "id": "OFF-03",
+      "application": "offices",
+      "zone": "meeting-rooms",
+      "shot": "primary",
+      "path": "ai/applications/offices/meeting-rooms/primary.png",
+      "url": "/ai/applications/offices/meeting-rooms/primary.png",
+      "alt": "Offices - Meeting Rooms lighting showcase",
+      "success": true
+    },
+    {
+      "id": "OFF-04",
+      "application": "offices",
+      "zone": "reception",
+      "shot": "primary",
+      "path": "ai/applications/offices/reception/primary.png",
+      "url": "/ai/applications/offices/reception/primary.png",
+      "alt": "Offices - Reception lighting showcase",
+      "success": true
+    },
+    {
+      "id": "OFF-05",
+      "application": "offices",
+      "zone": "collaborative-lounge",
+      "shot": "primary",
+      "path": "ai/applications/offices/collaborative-lounge/primary.png",
+      "url": "/ai/applications/offices/collaborative-lounge/primary.png",
+      "alt": "Offices - Collaborative Lounge lighting showcase",
+      "success": true
+    },
+    {
+      "id": "HOS-01",
+      "application": "hospitality",
+      "zone": "lobby",
+      "shot": "primary",
+      "path": "ai/applications/hospitality/lobby/primary.png",
+      "url": "/ai/applications/hospitality/lobby/primary.png",
+      "alt": "Hospitality - Lobby lighting showcase",
+      "success": true
+    },
+    {
+      "id": "HOS-02",
+      "application": "hospitality",
+      "zone": "lobby",
+      "shot": "detail",
+      "path": "ai/applications/hospitality/lobby/detail.png",
+      "url": "/ai/applications/hospitality/lobby/detail.png",
+      "alt": "Hospitality - Lobby lighting showcase",
+      "success": true
+    },
+    {
+      "id": "HOS-03",
+      "application": "hospitality",
+      "zone": "guest-corridor",
+      "shot": "primary",
+      "path": "ai/applications/hospitality/guest-corridor/primary.png",
+      "url": "/ai/applications/hospitality/guest-corridor/primary.png",
+      "alt": "Hospitality - Guest Corridor lighting showcase",
+      "success": true
+    },
+    {
+      "id": "HOS-04",
+      "application": "hospitality",
+      "zone": "restaurant",
+      "shot": "primary",
+      "path": "ai/applications/hospitality/restaurant/primary.png",
+      "url": "/ai/applications/hospitality/restaurant/primary.png",
+      "alt": "Hospitality - Restaurant lighting showcase",
+      "success": true
+    },
+    {
+      "id": "HOS-05",
+      "application": "hospitality",
+      "zone": "spa",
+      "shot": "primary",
+      "path": "ai/applications/hospitality/spa/primary.png",
+      "url": "/ai/applications/hospitality/spa/primary.png",
+      "alt": "Hospitality - Spa lighting showcase",
+      "success": true
+    },
+    {
+      "id": "RET-01",
+      "application": "retail",
+      "zone": "feature-display",
+      "shot": "primary",
+      "path": "ai/applications/retail/feature-display/primary.png",
+      "url": "/ai/applications/retail/feature-display/primary.png",
+      "alt": "Retail - Feature Display lighting showcase",
+      "success": true
+    },
+    {
+      "id": "RET-02",
+      "application": "retail",
+      "zone": "aisles",
+      "shot": "primary",
+      "path": "ai/applications/retail/aisles/primary.png",
+      "url": "/ai/applications/retail/aisles/primary.png",
+      "alt": "Retail - Aisles lighting showcase",
+      "success": true
+    },
+    {
+      "id": "RET-03",
+      "application": "retail",
+      "zone": "cash-wrap",
+      "shot": "primary",
+      "path": "ai/applications/retail/cash-wrap/primary.png",
+      "url": "/ai/applications/retail/cash-wrap/primary.png",
+      "alt": "Retail - Cash Wrap lighting showcase",
+      "success": true
+    },
+    {
+      "id": "RET-04",
+      "application": "retail",
+      "zone": "fitting-rooms",
+      "shot": "primary",
+      "path": "ai/applications/retail/fitting-rooms/primary.png",
+      "url": "/ai/applications/retail/fitting-rooms/primary.png",
+      "alt": "Retail - Fitting Rooms lighting showcase",
+      "success": true
+    },
+    {
+      "id": "RET-05",
+      "application": "retail",
+      "zone": "window-display",
+      "shot": "primary",
+      "path": "ai/applications/retail/window-display/primary.png",
+      "url": "/ai/applications/retail/window-display/primary.png",
+      "alt": "Retail - Window Display lighting showcase",
+      "success": true
+    },
+    {
+      "id": "EDU-01",
+      "application": "education",
+      "zone": "classroom",
+      "shot": "primary",
+      "path": "ai/applications/education/classroom/primary.png",
+      "url": "/ai/applications/education/classroom/primary.png",
+      "alt": "Education - Classroom lighting showcase",
+      "success": true
+    },
+    {
+      "id": "EDU-02",
+      "application": "education",
+      "zone": "classroom",
+      "shot": "alternate",
+      "path": "ai/applications/education/classroom/alternate.png",
+      "url": "/ai/applications/education/classroom/alternate.png",
+      "alt": "Education - Classroom lighting showcase",
+      "success": true
+    },
+    {
+      "id": "EDU-03",
+      "application": "education",
+      "zone": "library",
+      "shot": "primary",
+      "path": "ai/applications/education/library/primary.png",
+      "url": "/ai/applications/education/library/primary.png",
+      "alt": "Education - Library lighting showcase",
+      "success": true
+    },
+    {
+      "id": "EDU-04",
+      "application": "education",
+      "zone": "lecture-hall",
+      "shot": "primary",
+      "path": "ai/applications/education/lecture-hall/primary.png",
+      "url": "/ai/applications/education/lecture-hall/primary.png",
+      "alt": "Education - Lecture Hall lighting showcase",
+      "success": true
+    },
+    {
+      "id": "EDU-05",
+      "application": "education",
+      "zone": "corridor",
+      "shot": "primary",
+      "path": "ai/applications/education/corridor/primary.png",
+      "url": "/ai/applications/education/corridor/primary.png",
+      "alt": "Education - Corridor lighting showcase",
+      "success": true
+    },
+    {
+      "id": "HEA-01",
+      "application": "healthcare",
+      "zone": "patient-room",
+      "shot": "primary",
+      "path": "ai/applications/healthcare/patient-room/primary.png",
+      "url": "/ai/applications/healthcare/patient-room/primary.png",
+      "alt": "Healthcare - Patient Room lighting showcase",
+      "success": true
+    },
+    {
+      "id": "HEA-02",
+      "application": "healthcare",
+      "zone": "patient-room",
+      "shot": "night",
+      "path": "ai/applications/healthcare/patient-room/night.png",
+      "url": "/ai/applications/healthcare/patient-room/night.png",
+      "alt": "Healthcare - Patient Room lighting showcase",
+      "success": true
+    },
+    {
+      "id": "HEA-03",
+      "application": "healthcare",
+      "zone": "nurse-station",
+      "shot": "primary",
+      "path": "ai/applications/healthcare/nurse-station/primary.png",
+      "url": "/ai/applications/healthcare/nurse-station/primary.png",
+      "alt": "Healthcare - Nurse Station lighting showcase",
+      "success": true
+    },
+    {
+      "id": "HEA-04",
+      "application": "healthcare",
+      "zone": "waiting-area",
+      "shot": "primary",
+      "path": "ai/applications/healthcare/waiting-area/primary.png",
+      "url": "/ai/applications/healthcare/waiting-area/primary.png",
+      "alt": "Healthcare - Waiting Area lighting showcase",
+      "success": true
+    },
+    {
+      "id": "HEA-05",
+      "application": "healthcare",
+      "zone": "corridor",
+      "shot": "primary",
+      "path": "ai/applications/healthcare/corridor/primary.png",
+      "url": "/ai/applications/healthcare/corridor/primary.png",
+      "alt": "Healthcare - Corridor lighting showcase",
+      "success": true
+    },
+    {
+      "id": "RES-01",
+      "application": "residential",
+      "zone": "living-room",
+      "shot": "primary",
+      "path": "ai/applications/residential/living-room/primary.png",
+      "url": "/ai/applications/residential/living-room/primary.png",
+      "alt": "Residential - Living Room lighting showcase",
+      "success": true
+    },
+    {
+      "id": "RES-02",
+      "application": "residential",
+      "zone": "kitchen",
+      "shot": "primary",
+      "path": "ai/applications/residential/kitchen/primary.png",
+      "url": "/ai/applications/residential/kitchen/primary.png",
+      "alt": "Residential - Kitchen lighting showcase",
+      "success": true
+    },
+    {
+      "id": "RES-03",
+      "application": "residential",
+      "zone": "bedroom",
+      "shot": "primary",
+      "path": "ai/applications/residential/bedroom/primary.png",
+      "url": "/ai/applications/residential/bedroom/primary.png",
+      "alt": "Residential - Bedroom lighting showcase",
+      "success": true
+    },
+    {
+      "id": "RES-04",
+      "application": "residential",
+      "zone": "bathroom",
+      "shot": "primary",
+      "path": "ai/applications/residential/bathroom/primary.png",
+      "url": "/ai/applications/residential/bathroom/primary.png",
+      "alt": "Residential - Bathroom lighting showcase",
+      "success": true
+    },
+    {
+      "id": "RES-05",
+      "application": "residential",
+      "zone": "corridor",
+      "shot": "primary",
+      "path": "ai/applications/residential/corridor/primary.png",
+      "url": "/ai/applications/residential/corridor/primary.png",
+      "alt": "Residential - Corridor lighting showcase",
+      "success": true
+    },
+    {
+      "id": "IND-01",
+      "application": "industrial",
+      "zone": "warehouse",
+      "shot": "primary",
+      "path": "ai/applications/industrial/warehouse/primary.png",
+      "url": "/ai/applications/industrial/warehouse/primary.png",
+      "alt": "Industrial - Warehouse lighting showcase",
+      "success": true
+    },
+    {
+      "id": "IND-02",
+      "application": "industrial",
+      "zone": "production-line",
+      "shot": "primary",
+      "path": "ai/applications/industrial/production-line/primary.png",
+      "url": "/ai/applications/industrial/production-line/primary.png",
+      "alt": "Industrial - Production Line lighting showcase",
+      "success": true
+    },
+    {
+      "id": "IND-03",
+      "application": "industrial",
+      "zone": "quality-control",
+      "shot": "primary",
+      "path": "ai/applications/industrial/quality-control/primary.png",
+      "url": "/ai/applications/industrial/quality-control/primary.png",
+      "alt": "Industrial - Quality Control lighting showcase",
+      "success": true
+    },
+    {
+      "id": "IND-04",
+      "application": "industrial",
+      "zone": "loading-bay",
+      "shot": "primary",
+      "path": "ai/applications/industrial/loading-bay/primary.png",
+      "url": "/ai/applications/industrial/loading-bay/primary.png",
+      "alt": "Industrial - Loading Bay lighting showcase",
+      "success": true
+    },
+    {
+      "id": "IND-05",
+      "application": "industrial",
+      "zone": "office",
+      "shot": "primary",
+      "path": "ai/applications/industrial/office/primary.png",
+      "url": "/ai/applications/industrial/office/primary.png",
+      "alt": "Industrial - Office lighting showcase",
+      "success": true
+    },
+    {
+      "id": "OUT-01",
+      "application": "outdoor",
+      "zone": "facade-wall-grazing",
+      "shot": "primary",
+      "path": "ai/applications/outdoor/facade-wall-grazing/primary.png",
+      "url": "/ai/applications/outdoor/facade-wall-grazing/primary.png",
+      "alt": "Outdoor - Facade Wall Grazing lighting showcase",
+      "success": true
+    },
+    {
+      "id": "OUT-02",
+      "application": "outdoor",
+      "zone": "pathways",
+      "shot": "primary",
+      "path": "ai/applications/outdoor/pathways/primary.png",
+      "url": "/ai/applications/outdoor/pathways/primary.png",
+      "alt": "Outdoor - Pathways lighting showcase",
+      "success": true
+    },
+    {
+      "id": "OUT-03",
+      "application": "outdoor",
+      "zone": "parking",
+      "shot": "primary",
+      "path": "ai/applications/outdoor/parking/primary.png",
+      "url": "/ai/applications/outdoor/parking/primary.png",
+      "alt": "Outdoor - Parking lighting showcase",
+      "success": true
+    },
+    {
+      "id": "OUT-04",
+      "application": "outdoor",
+      "zone": "canopy",
+      "shot": "primary",
+      "path": "ai/applications/outdoor/canopy/primary.png",
+      "url": "/ai/applications/outdoor/canopy/primary.png",
+      "alt": "Outdoor - Canopy lighting showcase",
+      "success": true
+    },
+    {
+      "id": "OUT-05",
+      "application": "outdoor",
+      "zone": "public-plaza",
+      "shot": "primary",
+      "path": "ai/applications/outdoor/public-plaza/primary.png",
+      "url": "/ai/applications/outdoor/public-plaza/primary.png",
+      "alt": "Outdoor - Public Plaza lighting showcase",
+      "success": true
+    },
+    {
+      "id": "WOR-01",
+      "application": "worship",
+      "zone": "prayer-hall",
+      "shot": "primary",
+      "path": "ai/applications/worship/prayer-hall/primary.png",
+      "url": "/ai/applications/worship/prayer-hall/primary.png",
+      "alt": "Worship - Prayer Hall lighting showcase",
+      "success": true
+    },
+    {
+      "id": "WOR-02",
+      "application": "worship",
+      "zone": "entry",
+      "shot": "primary",
+      "path": "ai/applications/worship/entry/primary.png",
+      "url": "/ai/applications/worship/entry/primary.png",
+      "alt": "Worship - Entry lighting showcase",
+      "success": true
+    },
+    {
+      "id": "WOR-03",
+      "application": "worship",
+      "zone": "ablution-area",
+      "shot": "primary",
+      "path": "ai/applications/worship/ablution-area/primary.png",
+      "url": "/ai/applications/worship/ablution-area/primary.png",
+      "alt": "Worship - Ablution Area lighting showcase",
+      "success": true
+    },
+    {
+      "id": "WOR-04",
+      "application": "worship",
+      "zone": "corridors",
+      "shot": "primary",
+      "path": "ai/applications/worship/corridors/primary.png",
+      "url": "/ai/applications/worship/corridors/primary.png",
+      "alt": "Worship - Corridors lighting showcase",
+      "success": true
+    },
+    {
+      "id": "WOR-05",
+      "application": "worship",
+      "zone": "exterior",
+      "shot": "primary",
+      "path": "ai/applications/worship/exterior/primary.png",
+      "url": "/ai/applications/worship/exterior/primary.png",
+      "alt": "Worship - Exterior lighting showcase",
+      "success": true
+    },
+    {
+      "id": "OFF-HERO",
+      "application": "offices",
+      "zone": "hero",
+      "shot": "hero",
+      "path": "ai/applications/offices/hero/hero.png",
+      "url": "/ai/applications/offices/hero/hero.png",
+      "alt": "Offices - Hero lighting showcase",
+      "success": true
+    },
+    {
+      "id": "HOS-HERO",
+      "application": "hospitality",
+      "zone": "hero",
+      "shot": "hero",
+      "path": "ai/applications/hospitality/hero/hero.png",
+      "url": "/ai/applications/hospitality/hero/hero.png",
+      "alt": "Hospitality - Hero lighting showcase",
+      "success": true
+    },
+    {
+      "id": "RET-HERO",
+      "application": "retail",
+      "zone": "hero",
+      "shot": "hero",
+      "path": "ai/applications/retail/hero/hero.png",
+      "url": "/ai/applications/retail/hero/hero.png",
+      "alt": "Retail - Hero lighting showcase",
+      "success": true
+    },
+    {
+      "id": "EDU-HERO",
+      "application": "education",
+      "zone": "hero",
+      "shot": "hero",
+      "path": "ai/applications/education/hero/hero.png",
+      "url": "/ai/applications/education/hero/hero.png",
+      "alt": "Education - Hero lighting showcase",
+      "success": true
+    },
+    {
+      "id": "HEA-HERO",
+      "application": "healthcare",
+      "zone": "hero",
+      "shot": "hero",
+      "path": "ai/applications/healthcare/hero/hero.png",
+      "url": "/ai/applications/healthcare/hero/hero.png",
+      "alt": "Healthcare - Hero lighting showcase",
+      "success": true
+    },
+    {
+      "id": "RES-HERO",
+      "application": "residential",
+      "zone": "hero",
+      "shot": "hero",
+      "path": "ai/applications/residential/hero/hero.png",
+      "url": "/ai/applications/residential/hero/hero.png",
+      "alt": "Residential - Hero lighting showcase",
+      "success": true
+    },
+    {
+      "id": "IND-HERO",
+      "application": "industrial",
+      "zone": "hero",
+      "shot": "hero",
+      "path": "ai/applications/industrial/hero/hero.png",
+      "url": "/ai/applications/industrial/hero/hero.png",
+      "alt": "Industrial - Hero lighting showcase",
+      "success": true
+    },
+    {
+      "id": "OUT-HERO",
+      "application": "outdoor",
+      "zone": "hero",
+      "shot": "hero",
+      "path": "ai/applications/outdoor/hero/hero.png",
+      "url": "/ai/applications/outdoor/hero/hero.png",
+      "alt": "Outdoor - Hero lighting showcase",
+      "success": true
+    },
+    {
+      "id": "WOR-HERO",
+      "application": "worship",
+      "zone": "hero",
+      "shot": "hero",
+      "path": "ai/applications/worship/hero/hero.png",
+      "url": "/ai/applications/worship/hero/hero.png",
+      "alt": "Worship - Hero lighting showcase",
+      "success": true
+    }
+  ]
+}

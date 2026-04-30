@@ -1,0 +1,49 @@
+==========================================================================================
+DEFINITIVE MOUNTING TYPE FIX
+==========================================================================================
+
+[STEP 1] Building SKU mapping from ALL Excel files...
+  Reading lumibright_items_erp_file.xlsx: 38311 rows
+  Reading lumiarc_erp_items_list.xlsx: 389 rows
+  Reading lumibrick_erp_item_list.xlsx: 587 rows
+  Reading lumideco_products.xlsx: 1786 rows
+  Reading lumiflex_products.xlsx: 1797 rows
+  Reading lumipro_erp_items_list.xlsx: 1365 rows
+  Reading lumiville_erp_items_list.xlsx: 732 rows
+  ✓ Mapped 28502 SKUs with explicit mounting from Excel
+  ✓ Mapped 44260 SKUs with category
+
+[STEP 2] Updating ALL products (including variants) - removing old field, setting new field...
+    Updated 1000 products...
+    Updated 2000 products...
+    Updated 3000 products...
+    Updated 4000 products...
+    Updated 5000 products...
+    Updated 6000 products...
+    Updated 7000 products...
+    Updated 8000 products...
+    Updated 9000 products...
+    Updated 10000 products...
+
+  ✓ Updated 10100 products
+    - 1686 from Excel data
+    - 8414 from category defaults
+    - 0 variants inherited from parent
+  ! 13372 products skipped (no mapping found)
+
+[STEP 3] Verifying data integrity...
+  Products with old 'mounting_type' field: 0 (should be 0!)
+  Pole-mounted products: 12
+  Categories in pole-mounted:
+    STREET LIGHT: 12
+
+  Bollard lights: 43
+  Bollard mounting types:
+    floor-surface: 43
+
+[STEP 4] Updating mounting_types collection counts...
+  ✓ Updated 14 mounting types
+
+==========================================================================================
+✓ COMPLETE - Old mounting_type field removed, mounting_type_slug corrected
+==========================================================================================

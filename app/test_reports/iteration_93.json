@@ -1,0 +1,73 @@
+{
+  "summary": "Ghost Category Fix VERIFIED - ALL 14 BACKEND TESTS PASSED + FRONTEND VERIFIED. The collection detail endpoint now sources categories, mounting types, and applications from search_documents instead of products collection, eliminating ghost categories that returned 0 results.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_ghost_category_fix_iteration93.py",
+    "/app/test_reports/pytest/pytest_ghost_category_fix_iteration93.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "get_collection_detail() at line 756 correctly uses search_documents for category/mounting/application breakdowns",
+    "sd_query filters out accessories, end_caps, profiles, connectors, diffusers to match search API behavior",
+    "Product counts now show total_variants (summing variant_count from search_documents)",
+    "Specialized endpoints (tronix-categories, flex-categories) still work correctly"
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_ghost_category_fix_iteration93.py"
+  ],
+  "success_rate": {
+    "backend": "100% (14/14 tests passed)",
+    "frontend": "100% (all tabs and navigation verified)"
+  },
+  "seed_data_creation": "None",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Ghost category fix verified. Key changes: collection detail endpoint now uses search_documents for category/mounting/application breakdowns instead of products collection. This ensures consistency with search API results. Ghost categories that were verified NOT present: lumi-indoor (no linear-system, magnetic-track), lumi-arc (no spot-light, light-fixture), lumi-flex (no unknown, accessory, wall-washer, aluminum-profile).",
+  "tests_executed": {
+    "ghost_category_verification": {
+      "lumi_indoor_no_linear_system": "PASS",
+      "lumi_indoor_no_magnetic_track": "PASS",
+      "lumi_arc_no_spot_light": "PASS",
+      "lumi_arc_no_light_fixture": "PASS",
+      "lumi_flex_no_ghost_categories": "PASS"
+    },
+    "categories_return_results": {
+      "lumi_indoor_categories": "PASS - spot-light: 147, wall-light: 80, down-light: 51, track-light: 36",
+      "lumi_outdoor_categories": "PASS - garden-light: 41, bollard-light: 55, flood-light: 14, spot-light: 5",
+      "lumi_arc_categories": "PASS - wall-washer: 7, flood-light: 5, projector-light: 3, linear-system: 3",
+      "lumi_flex_categories": "PASS - strip-light: 12, neon-flex: 7"
+    },
+    "specialized_endpoints": {
+      "tronix_categories": "PASS - 7 categories returned",
+      "flex_categories": "PASS - 8 categories returned"
+    },
+    "mounting_and_application": {
+      "lumi_indoor_mounting_types": "PASS - all return results",
+      "lumi_indoor_applications": "PASS - all return results"
+    },
+    "regression": {
+      "homepage_collections": "PASS"
+    },
+    "frontend_playwright_tests": {
+      "lumi_indoor_by_type": "PASS - 15 category cards, no ghost categories",
+      "lumi_indoor_spot_light_catalog": "PASS - 147 products loaded",
+      "lumi_outdoor_by_type": "PASS - 19 category cards",
+      "lumi_indoor_by_mounting": "PASS - 11 mounting type cards",
+      "lumi_indoor_by_application": "PASS - 8 application cards",
+      "homepage": "PASS - loads correctly with hero"
+    }
+  },
+  "fix_verification": {
+    "root_cause": "Previously, category/mounting/application breakdowns were sourced from products collection (which has children tagged with different collection_slugs), while search API uses search_documents (parent-level data only). This mismatch caused ghost categories.",
+    "solution": "Changed get_collection_detail() to use search_documents for category/mounting/application breakdowns, ensuring consistency with search API results.",
+    "key_proof": "Ghost categories no longer appear: lumi-indoor has no linear-system/magnetic-track, lumi-arc has no spot-light/light-fixture, lumi-flex has no unknown/accessory/wall-washer/aluminum-profile"
+  }
+}

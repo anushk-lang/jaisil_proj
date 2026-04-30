@@ -1,0 +1,102 @@
+Using database: lumibright_cms
+
+======================================================================
+COMPREHENSIVE ERP IMPORT
+======================================================================
+Reading Excel file...
+Total rows in file: 38311
+Total columns: 44
+After removing disabled: 38303 rows
+After removing duplicate SKUs: 37780 rows
+
+======================================================================
+PHASE 1: VARIANT DETECTION
+======================================================================
+Found 2987 base codes with multiple variants
+Total variant products: 37583
+Single products: 197
+
+======================================================================
+PHASE 2: PROCESSING PRODUCTS
+======================================================================
+Processed 1000 products...
+Processed 2000 products...
+Processed 3000 products...
+
+Processing complete!
+Total processed: 3184
+Total variants created: 37583
+Total skipped: 0
+
+======================================================================
+PHASE 3: DATABASE INSERTION
+======================================================================
+Inserting 3184 products into lumibright_cms...
+  Inserted batch 1 (1000 products)
+  Inserted batch 2 (1000 products)
+  Inserted batch 3 (1000 products)
+  Inserted batch 4 (184 products)
+✓ Successfully inserted 3184 products!
+
+======================================================================
+IMPORT STATISTICS
+======================================================================
+
+📊 Technical Data Coverage:
+  Products with Power: 2119 (66.6%)
+  Products with Lumens: 1803 (56.6%)
+  Products with CCT: 2635 (82.8%)
+  Products with CRI: 1663 (52.2%)
+  Products with IP Rating: 2154 (67.7%)
+  Products with Beam Angle: 2718 (85.4%)
+
+🏷️  By Collection:
+  lumi-pro: 1855
+  lumi-outdoor: 680
+  lumi-sys: 342
+  lumi-indoor: 211
+  lumi-arc: 57
+  lumi-deco: 39
+
+🔧 By Mounting Type (Top 15):
+  track-spot: 829
+  surface-mounted: 455
+  wall-mounted: 409
+  accessory: 371
+  pole-mounted: 310
+  ground-inground: 215
+  recessed-downlight: 211
+  magnetic-track: 210
+  wall-washer: 43
+  suspended-pendant: 39
+  panel-light: 28
+  task-light: 26
+  linear-system: 24
+  outdoor-flood: 10
+  strip-tape: 4
+
+📦 By Category (Top 15):
+  SPOT LIGHT: 723
+  WALL LIGHT: 409
+  LIGHTING ACCESSORIES: 342
+  GARDEN LIGHT: 250
+  INGROUND LIGHT: 217
+  DOWN LIGHT: 211
+  MAGNETIC LIGHT: 194
+  BOLLARD LIGHT: 182
+  TRACK LIGHT: 106
+  PANEL LIGHT: 93
+  MODULAR: 75
+  WALL WASHER: 57
+  UNDERWATER LIGHT: 53
+  INDUSTRIAL LIGHT: 41
+  TRACK ACCESSORIES: 39
+
+======================================================================
+FINAL DATABASE STATE
+======================================================================
+Total products in database: 9898
+Products with variants: 2987
+Total variant SKUs created: 37583
+
+✓ COMPREHENSIVE ERP IMPORT COMPLETE!

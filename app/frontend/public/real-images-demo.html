@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LumiBright - Real Catalog Images Demo</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: #000;
+            color: #fff;
+            padding: 60px 30px;
+        }
+        .container { max-width: 1600px; margin: 0 auto; }
+        
+        h1 {
+            font-size: 3rem;
+            margin-bottom: 15px;
+            background: linear-gradient(135deg, #fff 0%, #888 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        
+        .intro {
+            background: #111;
+            border: 1px solid #222;
+            border-radius: 12px;
+            padding: 30px;
+            margin-bottom: 50px;
+        }
+        
+        .intro h2 { color: #4a90e2; margin-bottom: 15px; }
+        .intro p { color: #aaa; line-height: 1.8; margin-bottom: 10px; }
+        
+        .products {
+            display: grid;
+            gap: 40px;
+        }
+        
+        .product-card {
+            background: #0a0a0a;
+            border: 1px solid #1a1a1a;
+            border-radius: 16px;
+            overflow: hidden;
+            transition: border-color 0.3s;
+        }
+        
+        .product-card:hover {
+            border-color: #333;
+        }
+        
+        .product-header {
+            background: #111;
+            padding: 25px 30px;
+            border-bottom: 1px solid #1a1a1a;
+        }
+        
+        .product-name {
+            font-size: 1.5rem;
+            font-weight: 600;
+            margin-bottom: 8px;
+        }
+        
+        .product-code {
+            color: #4a90e2;
+            font-family: 'Courier New', monospace;
+            font-size: 0.9rem;
+        }
+        
+        .product-images {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 2px;
+            padding: 2px;
+        }
+        
+        .image-wrapper {
+            aspect-ratio: 1;
+            background: #050505;
+            overflow: hidden;
+            position: relative;
+        }
+        
+        .image-wrapper img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            transition: transform 0.3s;
+        }
+        
+        .image-wrapper:hover img {
+            transform: scale(1.05);
+        }
+        
+        .image-label {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            background: rgba(0,0,0,0.8);
+            padding: 6px 12px;
+            border-radius: 6px;
+            font-size: 0.75rem;
+            color: #22c55e;
+        }
+        
+        .specs {
+            padding: 20px 30px;
+            background: #050505;
+            display: flex;
+            gap: 30px;
+            flex-wrap: wrap;
+        }
+        
+        .spec-item {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+        
+        .spec-label {
+            font-size: 0.75rem;
+            color: #666;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        
+        .spec-value {
+            color: #fff;
+            font-weight: 500;
+        }
+        
+        .cta {
+            padding: 25px 30px;
+            text-align: center;
+            background: #111;
+        }
+        
+        .btn {
+            display: inline-block;
+            background: #4a90e2;
+            color: #fff;
+            padding: 14px 32px;
+            border-radius: 8px;
+            text-decoration: none;
+            font-weight: 600;
+            transition: all 0.3s;
+        }
+        
+        .btn:hover {
+            background: #357abd;
+            transform: translateY(-2px);
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Real Catalog Images - Quality Demo</h1>
+        
+        <div class="intro">
+            <h2>✅ Real Product Photography</h2>
+            <p><strong>Source:</strong> Extracted directly from your LUMIBRIGHT-PRO Indoor Catalogue PDF</p>
+            <p><strong>Enhancement:</strong> Upscaled 4x (325px → 1300px) using Lanczos + sharpening + contrast optimization</p>
+            <p><strong>Result:</strong> Actual product fixtures from your catalog, enhanced for web display</p>
+        </div>
+
+        <div class="products">
+            <!-- CALLEJON -->
+            <div class="product-card">
+                <div class="product-header">
+                    <div class="product-name">CALLEJON Square Ceiling Recessed Downlight</div>
+                    <div class="product-code">L01130 Series</div>
+                </div>
+                <div class="product-images">
+                    <div class="image-wrapper">
+                        <div class="image-label">1300x1300px</div>
+                        <img src="/catalog-images/products/CALLEJON_REAL/callejon_real_1.jpg" alt="CALLEJON 1">
+                    </div>
+                    <div class="image-wrapper">
+                        <div class="image-label">1300x1300px</div>
+                        <img src="/catalog-images/products/CALLEJON_REAL/callejon_real_2.jpg" alt="CALLEJON 2">
+                    </div>
+                    <div class="image-wrapper">
+                        <div class="image-label">1300x1300px</div>
+                        <img src="/catalog-images/products/CALLEJON_REAL/callejon_real_3.jpg" alt="CALLEJON 3">
+                    </div>
+                    <div class="image-wrapper">
+                        <div class="image-label">1300x1300px</div>
+                        <img src="/catalog-images/products/CALLEJON_REAL/callejon_real_4.jpg" alt="CALLEJON 4">
+                    </div>
+                </div>
+                <div class="specs">
+                    <div class="spec-item">
+                        <div class="spec-label">Power</div>
+                        <div class="spec-value">7W</div>
+                    </div>
+                    <div class="spec-item">
+                        <div class="spec-label">Lumen</div>
+                        <div class="spec-value">547lm</div>
+                    </div>
+                    <div class="spec-item">
+                        <div class="spec-label">IP Rating</div>
+                        <div class="spec-value">IP44</div>
+                    </div>
+                    <div class="spec-item">
+                        <div class="spec-label">Original PDF</div>
+                        <div class="spec-value">325x325px → 4x upscaled</div>
+                    </div>
+                </div>
+                <div class="cta">
+                    <a href="/product/callejon-square-ceiling-recessed-downlight" class="btn">View Full Product Page</a>
+                </div>
+            </div>
+
+            <!-- MISENO -->
+            <div class="product-card">
+                <div class="product-header">
+                    <div class="product-name">MISENO Adjustable Ceiling Recessed Spot Light</div>
+                    <div class="product-code">L01042 Series</div>
+                </div>
+                <div class="product-images">
+                    <div class="image-wrapper">
+                        <div class="image-label">1216x828px</div>
+                        <img src="/catalog-images/products/MISENO_REAL/miseno_real_1.jpg" alt="MISENO 1">
+                    </div>
+                    <div class="image-wrapper">
+                        <div class="image-label">932x828px</div>
+                        <img src="/catalog-images/products/MISENO_REAL/miseno_real_2.jpg" alt="MISENO 2">
+                    </div>
+                    <div class="image-wrapper">
+                        <div class="image-label">4384x5988px (High-res)</div>
+                        <img src="/catalog-images/products/MISENO_REAL/miseno_real_3.jpg" alt="MISENO 3">
+                    </div>
+                </div>
+                <div class="specs">
+                    <div class="spec-item">
+                        <div class="spec-label">Power</div>
+                        <div class="spec-value">12W / 18W</div>
+                    </div>
+                    <div class="spec-item">
+                        <div class="spec-label">Adjustable</div>
+                        <div class="spec-value">355° rotation</div>
+                    </div>
+                    <div class="spec-item">
+                        <div class="spec-label">Original PDF</div>
+                        <div class="spec-value">304x207px → 4x upscaled</div>
+                    </div>
+                </div>
+                <div class="cta">
+                    <a href="/product/miseno-adjustable-ceiling-recessed-spot-light" class="btn">View Full Product Page</a>
+                </div>
+            </div>
+
+            <!-- BRASOV -->
+            <div class="product-card">
+                <div class="product-header">
+                    <div class="product-name">BRASOV High-Power Ceiling Recessed Downlight</div>
+                    <div class="product-code">L01 Series</div>
+                </div>
+                <div class="product-images">
+                    <div class="image-wrapper">
+                        <img src="/catalog-images/products/BRASOV_REAL/brasov_real_1.jpg" alt="BRASOV 1" onerror="this.parentElement.style.display='none'">
+                    </div>
+                    <div class="image-wrapper">
+                        <img src="/catalog-images/products/BRASOV_REAL/brasov_real_2.jpg" alt="BRASOV 2" onerror="this.parentElement.style.display='none'">
+                    </div>
+                </div>
+                <div class="cta">
+                    <a href="/product/brasov-high-power-ceiling-recessed-downlight" class="btn">View Full Product Page</a>
+                </div>
+            </div>
+        </div>
+
+        <div style="background: #111; border-radius: 12px; padding: 40px; margin-top: 60px; border: 1px solid #222;">
+            <h2 style="color: #4a90e2; margin-bottom: 20px;">📊 Quality Assessment</h2>
+            <div style="color: #aaa; line-height: 1.8;">
+                <p><strong style="color: #22c55e;">✅ Advantages:</strong></p>
+                <ul style="margin-left: 20px; margin-bottom: 20px;">
+                    <li>Shows YOUR actual products (not stock photos)</li>
+                    <li>4x resolution improvement (significantly less pixelation)</li>
+                    <li>Enhanced sharpness and contrast</li>
+                    <li>Works immediately, no API costs</li>
+                </ul>
+                
+                <p><strong style="color: #fb923c;">⚠️ Limitations:</strong></p>
+                <ul style="margin-left: 20px;">
+                    <li>PDF source images are small (325px) and compressed (6KB)</li>
+                    <li>Some softness remains at full zoom</li>
+                    <li>Traditional upscaling cannot "invent" missing detail</li>
+                </ul>
+                
+                <p style="margin-top: 30px;"><strong style="color: #fff;">For AI super-resolution:</strong> Add credit to Replicate (~$5 min) or fal.ai, then I can process all images with Real-ESRGAN for sharper results.</p>
+            </div>
+        </div>
+    </div>
+</body>
+</html>

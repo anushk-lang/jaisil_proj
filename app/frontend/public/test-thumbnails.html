@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Thumbnail Test</title>
+</head>
+<body>
+    <h1>Thumbnail Image Test</h1>
+    <p>Testing if images load:</p>
+    
+    <h2>Method 1: Relative path</h2>
+    <img src="/catalogues/thumbnails/lbp.jpg" alt="Test 1" style="width: 200px; border: 2px solid red;" onerror="this.style.border='2px solid red'; this.alt='FAILED';" onload="this.style.border='2px solid green';">
+    
+    <h2>Method 2: Full URL</h2>
+    <img src="https://flipbook-gallery-1.preview.emergentagent.com/catalogues/thumbnails/lbp.jpg" alt="Test 2" style="width: 200px; border: 2px solid red;" onerror="this.style.border='2px solid red'; this.alt='FAILED';" onload="this.style.border='2px solid green';">
+    
+    <h2>Method 3: Direct file access</h2>
+    <img src="./catalogues/thumbnails/lbp.jpg" alt="Test 3" style="width: 200px; border: 2px solid red;" onerror="this.style.border='2px solid red'; this.alt='FAILED';" onload="this.style.border='2px solid green';">
+    
+    <script>
+        console.log('Test page loaded');
+        setTimeout(() => {
+            const images = document.querySelectorAll('img');
+            images.forEach((img, i) => {
+                console.log(`Image ${i+1}: ${img.complete ? 'LOADED' : 'NOT LOADED'} - ${img.src}`);
+            });
+        }, 2000);
+    </script>
+</body>
+</html>

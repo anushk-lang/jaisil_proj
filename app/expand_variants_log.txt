@@ -1,0 +1,104 @@
+======================================================================
+VARIANT EXPANSION - 37,583 VARIANTS → INDIVIDUAL PRODUCTS
+======================================================================
+
+Found 2987 parent products with variants
+Estimated total variants to create: 37583
+
+======================================================================
+PHASE 1: CREATING INDIVIDUAL VARIANT PRODUCTS
+======================================================================
+
+  Processed 500 parent products, created 5828 variants...
+  Processed 1000 parent products, created 10497 variants...
+  Processed 1500 parent products, created 15825 variants...
+  Processed 2000 parent products, created 21556 variants...
+  Processed 2500 parent products, created 32086 variants...
+
+✓ Created 37583 variant products from 2987 parents
+
+======================================================================
+PHASE 2: INSERTING VARIANT PRODUCTS INTO DATABASE
+======================================================================
+
+  Inserted batch 1 (1000 products) - Total: 1000
+  Inserted batch 2 (1000 products) - Total: 2000
+  Inserted batch 3 (1000 products) - Total: 3000
+  Inserted batch 4 (1000 products) - Total: 4000
+  Inserted batch 5 (1000 products) - Total: 5000
+  Inserted batch 6 (1000 products) - Total: 6000
+  Inserted batch 7 (1000 products) - Total: 7000
+  Inserted batch 8 (1000 products) - Total: 8000
+  Inserted batch 9 (1000 products) - Total: 9000
+  Inserted batch 10 (1000 products) - Total: 10000
+  Inserted batch 11 (1000 products) - Total: 11000
+  Inserted batch 12 (1000 products) - Total: 12000
+  Inserted batch 13 (1000 products) - Total: 13000
+  Inserted batch 14 (1000 products) - Total: 14000
+  Inserted batch 15 (1000 products) - Total: 15000
+  Inserted batch 16 (1000 products) - Total: 16000
+  Inserted batch 17 (1000 products) - Total: 17000
+  Inserted batch 18 (1000 products) - Total: 18000
+  Inserted batch 19 (1000 products) - Total: 19000
+  Inserted batch 20 (1000 products) - Total: 20000
+  Inserted batch 21 (1000 products) - Total: 21000
+  Inserted batch 22 (1000 products) - Total: 22000
+  Inserted batch 23 (1000 products) - Total: 23000
+  Inserted batch 24 (1000 products) - Total: 24000
+  Inserted batch 25 (1000 products) - Total: 25000
+  Inserted batch 26 (1000 products) - Total: 26000
+  Inserted batch 27 (1000 products) - Total: 27000
+  Inserted batch 28 (1000 products) - Total: 28000
+  Inserted batch 29 (1000 products) - Total: 29000
+  Inserted batch 30 (1000 products) - Total: 30000
+  Inserted batch 31 (1000 products) - Total: 31000
+  Inserted batch 32 (1000 products) - Total: 32000
+  Inserted batch 33 (1000 products) - Total: 33000
+  Inserted batch 34 (1000 products) - Total: 34000
+  Inserted batch 35 (1000 products) - Total: 35000
+  Inserted batch 36 (1000 products) - Total: 36000
+  Inserted batch 37 (1000 products) - Total: 37000
+  Inserted batch 38 (583 products) - Total: 37583
+
+✓ Successfully inserted 37583 variant products!
+
+======================================================================
+PHASE 3: UPDATING PARENT PRODUCTS
+======================================================================
+
+  Updated 500 parent products...
+  Updated 1000 parent products...
+  Updated 1500 parent products...
+  Updated 2000 parent products...
+  Updated 2500 parent products...
+
+✓ Updated 2987 parent products with variant references
+
+======================================================================
+FINAL DATABASE STATE
+======================================================================
+
+Total products in database: 47481
+  - Parent products (configurators): 2987
+  - Variant products (individual SKUs): 37583
+  - Simple products (no variants): 6911
+
+Technical data coverage:
+  Power (numeric):   29989 / 47481 (63.2%)
+  Lumens (numeric):  25420 / 47481 (53.5%)
+  CCT (numeric):     35539 / 47481 (74.8%)
+
+Collection distribution:
+  lumi-pro                 :  24901 products
+  lumi-outdoor             :   9751 products
+  lumi-indoor              :   5451 products
+  lumi-arc                 :   3153 products
+  lumi-deco                :   2334 products
+  lumi-sys                 :   1201 products
+  lumi-tronix              :    461 products
+  lumi-brick               :    126 products
+  lumi-acoustic            :    103 products
+
+======================================================================
+✓ VARIANT EXPANSION COMPLETE!
+======================================================================

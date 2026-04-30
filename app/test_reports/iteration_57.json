@@ -1,0 +1,103 @@
+{
+  "summary": "PDF Generation and Breadcrumb Fixes - All tests passed. Verified: 1) Breadcrumbs show 5 items (Home > Products > Collection > Family > Product), 2) Collection and Family links are clickable, 3) Collection badge links to collection page, 4) Per-variant PDF buttons restored on SKU rows, 5) General Product Overview PDF works with images > 100KB, 6) Per-variant datasheet PDF works with images > 100KB, 7) Regression tests for AIKEN product passed.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_pdf_breadcrumb_iteration57.py",
+    "/app/test_reports/pytest/pytest_pdf_breadcrumb_iteration57.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [],
+  "updated_files": [
+    "/app/backend/tests/test_pdf_breadcrumb_iteration57.py"
+  ],
+  "success_rate": {
+    "backend": "100% (18/18 tests passed)",
+    "frontend": "100% (all UI tests passed)"
+  },
+  "seed_data_creation": "None - used existing product data",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "PDF generation and breadcrumb fixes verified. Key test products: DUSTIN (product_id: 68813923-06c4-4b93-9eba-8e286826a488) at /lumi-arc/dustin, AIKEN at /lumi-indoor/aiken. Both general-datasheet (GET) and per-variant datasheet (POST) endpoints return PDFs > 100KB with product images. Breadcrumbs show collection (Lumi Arc) and family (DUSTIN) as clickable links. Collection badge links to collection page.",
+  "test_results": {
+    "backend_tests": {
+      "total": 18,
+      "passed": 18,
+      "failed": 0,
+      "tests": [
+        "test_dustin_family_resolution - PASSED",
+        "test_dustin_family_has_primary_image - PASSED",
+        "test_dustin_product_catalog_by_id - PASSED",
+        "test_dustin_product_has_skus - PASSED",
+        "test_dustin_product_has_image - PASSED",
+        "test_general_datasheet_returns_200 - PASSED",
+        "test_general_datasheet_returns_pdf - PASSED",
+        "test_general_datasheet_size_over_100kb - PASSED (517KB)",
+        "test_per_variant_datasheet_returns_200 - PASSED",
+        "test_per_variant_datasheet_returns_pdf - PASSED",
+        "test_per_variant_datasheet_size_over_100kb - PASSED (516KB)",
+        "test_per_variant_datasheet_rgb_variant - PASSED",
+        "test_lumi_arc_collection_exists - PASSED",
+        "test_lumi_arc_has_products - PASSED",
+        "test_aiken_family_resolution - PASSED",
+        "test_aiken_general_datasheet - PASSED",
+        "test_homepage_loads - PASSED",
+        "test_collections_api - PASSED"
+      ]
+    },
+    "frontend_tests": {
+      "total": 12,
+      "passed": 12,
+      "failed": 0,
+      "tests": [
+        "DUSTIN page loads - PASSED",
+        "Breadcrumb shows Home > Products > Lumi Arc > DUSTIN > Product Name - PASSED",
+        "Collection link (Lumi Arc) in breadcrumb - PASSED",
+        "Product name contains DUSTIN - PASSED",
+        "Collection badge (LUMI ARC) visible and clickable - PASSED",
+        "Product image loads (/product-images/LA1163.jpg) - PASSED",
+        "SKU list section visible - PASSED",
+        "General PDF button (Product Overview PDF) visible - PASSED",
+        "45 per-variant PDF buttons found - PASSED",
+        "45 View Specs buttons found - PASSED",
+        "Collection badge navigates to /lumi-arc - PASSED",
+        "AIKEN regression test - PASSED"
+      ]
+    },
+    "ui_elements_verified": [
+      "Breadcrumb (data-testid='product-breadcrumb') - Shows 5 items",
+      "Collection link in breadcrumb - Links to /lumi-arc",
+      "Family link in breadcrumb - Links to /lumi-arc/dustin",
+      "Collection badge (data-testid='collection-badge-link') - Shows 'LUMI ARC'",
+      "Product name (data-testid='product-name') - Shows 'DUSTIN LA1163 - INGROUND LIGHT'",
+      "Product image (data-testid='product-main-image') - Loads /product-images/LA1163.jpg",
+      "SKU list (data-testid='product-sku-list') - Shows 45 configurations",
+      "General PDF button (data-testid='download-general-pdf-button') - Shows 'Product Overview PDF'",
+      "Per-variant PDF buttons (data-testid='download-datasheet-btn-*') - 45 buttons found",
+      "View Specs buttons (data-testid='view-specs-btn-*') - 45 buttons found"
+    ],
+    "pdf_generation_verified": {
+      "general_datasheet": {
+        "endpoint": "GET /api/products/{id}/general-datasheet",
+        "status": 200,
+        "size": "517KB (> 100KB threshold)",
+        "content_type": "application/pdf",
+        "image_included": true
+      },
+      "per_variant_datasheet": {
+        "endpoint": "POST /api/products/{id}/datasheet",
+        "status": 200,
+        "size": "516KB (> 100KB threshold)",
+        "content_type": "application/pdf",
+        "image_included": true
+      }
+    }
+  }
+}

@@ -1,0 +1,98 @@
+{
+  "summary": "Catalogue PDF data enrichment testing complete. All 9 backend tests passed. All 6 frontend tests passed. 12 families (AIKEN, DEEP, FUSION, ENDOR, HYTHE, SPARK, VERONA, TILT, LOFT, CORSO, HALCON, DERIN) have enriched specs displaying correctly. Non-enriched families render without broken tiles. DERIN-A cleanup verified (no leaked data).",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_catalogue_enrichment.py",
+    "/app/test_reports/pytest/pytest_catalogue_enrichment_iteration114.xml"
+  ],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "ProductDetailPageProfessional.js correctly merges enriched top-level fields (power, lumen_output, cct_options, cri_values, ugr_rating, dimming_options, cutout_size, body_dimensions, colors) with configurator.options fallback",
+    "CCT options displayed as amber tags with proper styling",
+    "CRI values displayed as purple tags with 'CRI' prefix handling",
+    "Dimming options displayed as slate tags",
+    "Finish swatches show color dots (black/white) with proper styling",
+    "UGR/Optics tile correctly shows ugr_rating or optics field",
+    "Non-enriched products gracefully fall back to configurator.options data"
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_catalogue_enrichment.py"
+  ],
+  "success_rate": {
+    "backend": "100% (9/9 tests passed)",
+    "frontend": "100% (6/6 features passed)"
+  },
+  "test_credentials": "N/A - public pages",
+  "seed_data_creation": "N/A",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Catalogue PDF enrichment verified for 12 families. Key enriched fields: power, lumen_output, cct_options (array), cri_values (array), ugr_rating, dimming_options (array), cutout_size, body_dimensions, colors (array), input_voltage, catalogue_enriched (boolean flag). DERIN-A family was cleaned up after data leak - should NOT have catalogue_enriched or ugr_rating. Non-enriched families use configurator.options fallback.",
+  "features_tested": {
+    "test_1_aiken_enriched_specs": {
+      "description": "AIKEN product l01121 shows all enriched specs",
+      "status": "PASS",
+      "details": "Power 25W, Lumen 2149LM, CCT tags (2700K, 3000K, 4000K, 6000K), CRI tags (CRI 80, CRI 90), IP20, UGR<19, Input 700mA, Cutout 174x78mm, Body Dimensions 102mm x 151mm x 105mm, Black/White finishes, Dimming (Non-Dimmable, DALI, Triac, 0/1-10V)"
+    },
+    "test_2_fusion_enriched_specs": {
+      "description": "FUSION product lbe2110 shows enriched specs",
+      "status": "PASS",
+      "details": "Power 6W, Lumen 390LM, CCT tags, IP20, UGR<19"
+    },
+    "test_3_corso_enriched_specs": {
+      "description": "CORSO product l13006 shows enriched specs",
+      "status": "PASS",
+      "details": "Power 36W, Lumen 3700LM, IP54"
+    },
+    "test_4_halcon_enriched_specs": {
+      "description": "HALCON product lbe2125 shows enriched specs",
+      "status": "PASS",
+      "details": "Power 7W, Lumen 500LM, Cutout Ø60mm"
+    },
+    "test_5_non_enriched_naples": {
+      "description": "Non-enriched CALLEJON/NAPLES product l01165 renders correctly",
+      "status": "PASS",
+      "details": "Shows IP44, CCT tags (3000K, 4000K, 2700K), Black/White finishes - no broken tiles"
+    },
+    "test_6_derin_a_no_leaked_data": {
+      "description": "DERIN-A family has no leaked enriched data",
+      "status": "PASS",
+      "details": "DERIN-A products have catalogue_enriched=None and ugr_rating=None"
+    },
+    "test_7_derin_has_enriched_data": {
+      "description": "DERIN (not DERIN-A) has enriched data",
+      "status": "PASS",
+      "details": "DERIN products have catalogue_enriched=True and ugr_rating=UGR<19"
+    },
+    "test_8_omnia_system_products": {
+      "description": "OMNIA system products display correctly",
+      "status": "PASS",
+      "details": "34 luminaires, 6 track options, 12 connectors"
+    },
+    "test_9_all_12_families_enriched": {
+      "description": "All 12 enriched families have products with catalogue_enriched=True",
+      "status": "PASS",
+      "details": "AIKEN, DEEP, FUSION, ENDOR, HYTHE, SPARK, VERONA, TILT, LOFT, CORSO, HALCON, DERIN"
+    }
+  },
+  "verified_enriched_fields": {
+    "power": "e.g., '25W', '6W', '36W'",
+    "lumen_output": "e.g., '2149LM', '390LM', '3700LM'",
+    "cct_options": "Array of CCT values: ['2700K', '3000K', '4000K', '6000K']",
+    "cri_values": "Array of CRI values: ['CRI 80', 'CRI 90']",
+    "ugr_rating": "e.g., 'UGR<19'",
+    "dimming_options": "Array: ['Non-Dimmable', 'DALI', 'Triac', '0/1-10V']",
+    "cutout_size": "e.g., '174x78mm', 'Ø60mm'",
+    "body_dimensions": "e.g., '102mm x 151mm x 105mm'",
+    "colors": "Array: ['Black', 'White']",
+    "input_voltage": "e.g., '700mA', '220-240VAC'",
+    "catalogue_enriched": "Boolean flag indicating enrichment"
+  }
+}

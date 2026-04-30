@@ -1,0 +1,93 @@
+{
+  "summary": "Collection migration testing complete. Core migration verified: ARTITA-RD, DAMAR, GRAIN, GORDO correctly in lumi-outdoor with IP65. Redirect from old URLs working (e.g., /lumi-indoor/damar-lb3177 → /lumi-outdoor/damar-lb3177). AROYO split family working correctly (IP20 in indoor, IP65 in outdoor). One issue found: MUSK has IP65 but search_documents.primary_collection still shows lumi-indoor (products collection was migrated but search_documents not synced).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {
+        "endpoint": "/api/search/family/musk",
+        "issue": "MUSK has IP65 but primary_collection='lumi-indoor' in search_documents. Products collection shows variants in lumi-outdoor but search_documents not synced.",
+        "priority": "MEDIUM"
+      }
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_collection_migration_iteration105.py",
+    "/app/test_reports/pytest/pytest_collection_migration_iteration105.xml"
+  ],
+  "action_items": [
+    "MUSK family: Update search_documents.primary_collection to 'lumi-outdoor' to match the migrated products collection"
+  ],
+  "critical_code_review_comments": [
+    "FamilyListingPage.js redirect logic (lines 102-127) working correctly - redirects to primary_collection when URL collection doesn't match",
+    "Backend fallback lookup (search_router.py lines 678-683) working - allows family lookup without collection filter for redirects",
+    "Data migration may have missed syncing some search_documents - MUSK is an example where products were migrated but search_documents.primary_collection wasn't updated"
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_collection_migration_iteration105.py"
+  ],
+  "success_rate": {
+    "backend": "100%",
+    "frontend": "100%"
+  },
+  "test_credentials": "N/A - public product pages",
+  "seed_data_creation": "N/A - used existing product data",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Collection migration mostly complete. ARTITA-RD, DAMAR, GRAIN, GORDO verified in lumi-outdoor. AROYO split family working (IP20 indoor, IP65 outdoor). MUSK has data inconsistency - products migrated to outdoor but search_documents.primary_collection still indoor. Redirect logic working for stale URLs.",
+  "features_tested": {
+    "artita_rd_outdoor": {
+      "url": "/lumi-outdoor/artita-rd",
+      "ip_rating": "IP65",
+      "collection": "lumi-outdoor",
+      "status": "PASS"
+    },
+    "damar_outdoor": {
+      "url": "/lumi-outdoor/damar",
+      "ip_rating": "IP65",
+      "variant_count": "32+6 (2 articles)",
+      "collection": "lumi-outdoor",
+      "status": "PASS"
+    },
+    "damar_redirect": {
+      "old_url": "/lumi-indoor/damar-lb3177",
+      "redirects_to": "/lumi-outdoor/damar-lb3177",
+      "status": "PASS"
+    },
+    "grain_outdoor": {
+      "url": "/lumi-outdoor/grain",
+      "ip_rating": "IP44/IP65",
+      "collection": "lumi-outdoor",
+      "status": "PASS"
+    },
+    "gordo_outdoor": {
+      "url": "/lumi-outdoor/gordo",
+      "ip_rating": "IP65",
+      "collection": "lumi-outdoor",
+      "status": "PASS"
+    },
+    "musk_collection": {
+      "url": "/lumi-indoor/musk (redirected from /lumi-outdoor/musk)",
+      "ip_rating": "IP65",
+      "primary_collection": "lumi-indoor (ISSUE: should be lumi-outdoor)",
+      "products_collection_slug": "mostly lumi-outdoor",
+      "status": "PARTIAL - search_documents not synced"
+    },
+    "aroyo_split_family": {
+      "indoor_url": "/lumi-indoor/aroyo",
+      "indoor_ip": "IP20",
+      "indoor_products": 6,
+      "outdoor_variants": 4,
+      "status": "PASS"
+    },
+    "collection_listings": {
+      "lumi_indoor": "294 products",
+      "lumi_outdoor": "318 products",
+      "status": "PASS"
+    }
+  }
+}

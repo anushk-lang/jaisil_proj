@@ -1,0 +1,107 @@
+{
+  "summary": "Iteration 64 - Testing NEW features: Compare Scenes (presets + save/load), Drag & Drop fixtures, and Brochure/PDF viewer. All Configurator Step 7 features working correctly. PDF viewer has minor issue with Print/Open buttons still visible despite CSS.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {
+        "component": "PDFFlipbookViewer",
+        "issue": "Print and Open file buttons still visible in toolbar despite CSS hide rules",
+        "selector": "button[aria-label='Print'], button[aria-label='Open file']",
+        "priority": "LOW",
+        "note": "Download button IS hidden correctly. Need to use react-pdf-viewer toolbar customization API instead of CSS"
+      }
+    ],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [
+    "/app/test_reports/iteration_64.json"
+  ],
+  "action_items": [
+    "PDF Viewer: Use react-pdf-viewer's renderToolbar API to exclude Print and Open file buttons instead of CSS (CSS selectors not working for these dynamically rendered buttons)"
+  ],
+  "critical_code_review_comments": [],
+  "updated_files": [
+    "/app/frontend/src/pages/public/PDFFlipbookViewer.js"
+  ],
+  "success_rate": {
+    "backend": "N/A (frontend only testing)",
+    "frontend": "95% (all major features working, minor PDF toolbar issue)"
+  },
+  "seed_data_creation": "None",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Configurator Step 7 (System Preview) fully tested with all new features working: Compare Scenes panel with 4 presets (Full Bright, Task Lighting, Ambient Mood, Accent Focus), Save/Load/Delete custom scenes, Drag & Drop fixtures along track. PDF viewer has Download button hidden but Print/Open file buttons still visible - needs toolbar API fix.",
+  "test_results": {
+    "configurator_step7_compare_scenes": {
+      "toggle_scenes_panel": "PASSED - Scenes button toggles panel visibility",
+      "preset_full_bright": "PASSED - Global Dim = 100%, all fixtures ON with full light cones",
+      "preset_task_lighting": "PASSED - Alternating fixtures ON/OFF at 90% dim",
+      "preset_ambient_mood": "PASSED - Global Dim = 35%, all fixtures ON with subtle light cones",
+      "preset_accent_focus": "PASSED - Only first fixture ON at 100%, rest OFF",
+      "save_custom_scene": "PASSED - Scene 'Meeting Room' saved and appears in Saved section",
+      "load_saved_scene": "PASSED - Clicking saved scene restores fixture states",
+      "delete_saved_scene": "PASSED - Scene deleted and removed from list"
+    },
+    "configurator_step7_drag_drop": {
+      "fixture_selection": "PASSED - Clicking fixture in list shows Selected Fixture panel with Power toggle and Dim slider",
+      "drag_fixture": "PASSED - Fixture moved from x=632 to x=743 (111px) along track",
+      "snap_to_track": "PASSED - Fixture snaps to track position during drag"
+    },
+    "catalogues_page": {
+      "page_load": "PASSED - 18 brochure cards displayed",
+      "thumbnails": "PASSED - All thumbnails loading correctly (naturalWidth > 0)",
+      "tabs": "PASSED - Catalogues, Quick Books, Publications tabs present",
+      "view_navigation": "PASSED - View button navigates to /catalogues/catalogues/1"
+    },
+    "pdf_viewer": {
+      "page_load": "PASSED - PDF viewer loads with 360-page catalogue",
+      "dual_page_mode": "PASSED - Two pages visible side by side",
+      "page_fit_zoom": "PASSED - Zoom at 113% (page fit)",
+      "whatsapp_share": "PASSED - Green WhatsApp share button visible at top-right",
+      "download_hidden": "PASSED - Download button hidden (display: none)",
+      "print_hidden": "FAILED - Print button still visible (CSS not working)",
+      "open_file_hidden": "FAILED - Open file button still visible (CSS not working)"
+    },
+    "homepage_catalogues_widget": {
+      "widget_section": "PASSED - 'PRODUCT BROCHURES' section visible",
+      "catalogue_cards": "PASSED - 4 catalogue cards with thumbnails",
+      "thumbnails_loading": "PASSED - All 4 thumbnails loaded (naturalWidth=265)",
+      "card_navigation": "PASSED - Cards open PDF viewer in new tab"
+    }
+  },
+  "key_test_ids_verified": [
+    "toggle-scenes-panel",
+    "scenes-panel",
+    "preset-full-bright",
+    "preset-task-lighting",
+    "preset-ambient-mood",
+    "preset-accent-focus",
+    "scene-name-input",
+    "save-scene-btn",
+    "load-scene-0",
+    "delete-scene-0",
+    "toggle-all-lights",
+    "global-dim-slider",
+    "viz-fixture-*",
+    "fixture-detail-panel",
+    "fixture-power-toggle",
+    "fixture-dim-slider",
+    "system-visualizer-step",
+    "visualizer-canvas",
+    "viz-svg",
+    "pdf-viewer-page",
+    "viewer-title",
+    "whatsapp-share-btn",
+    "close-viewer-btn",
+    "pdf-viewer-container",
+    "brochure-card",
+    "brochure-thumbnail",
+    "brochure-tabs",
+    "homepage-catalogue-card-1",
+    "homepage-catalogue-thumbnail-1"
+  ]
+}

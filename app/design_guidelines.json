@@ -1,0 +1,89 @@
+{
+  "theme": "dark",
+  "archetype": "Archetype 5: Jewel & Luxury (Architectural Lighting Variant)",
+  "rationale": "For premium B2B lighting manufacturers like Delta Light or Erco, the design language must emphasize pure light against dark voids. We use a high-contrast dark theme (charcoal/black) with stark white typography and subtle warm metallic accents to convey precision, engineering, and luxury.",
+  "colors": {
+    "background": "hsl(var(--background))",
+    "surface": "hsl(var(--card))",
+    "surface_hover": "rgba(255,255,255,0.03)",
+    "border": "hsl(var(--border))",
+    "text_primary": "hsl(var(--foreground))",
+    "text_secondary": "hsl(var(--muted-foreground))",
+    "accent": "hsl(var(--accent))"
+  },
+  "typography": {
+    "heading_font": "var(--font-display)",
+    "body_font": "var(--font-body)",
+    "h1": "text-4xl sm:text-5xl lg:text-6xl font-black tracking-tighter uppercase text-white",
+    "h2": "text-2xl sm:text-3xl lg:text-4xl font-light tracking-tight text-white",
+    "h3": "text-xl sm:text-2xl font-medium tracking-tight text-white",
+    "body": "text-base text-muted-foreground leading-relaxed",
+    "kicker": "text-xs font-mono uppercase tracking-[0.2em] text-accent"
+  },
+  "layout": {
+    "page_spacing": "py-20 md:py-32 px-4 md:px-8",
+    "grid_strategy": "MODE A: The 'Tetris' Grid for System Categories. Asymmetrical layout mixing spans to create visual tension and hierarchy. MODE B: Dense grid for Family Cards.",
+    "card_padding": "p-8 md:p-12"
+  },
+  "components": {
+    "hero_section": {
+      "style": "Minimalist header. No giant background image to avoid overwhelming the categories grid. Large typography with a subtle animated gradient line (Tracing Beam concept) at the bottom."
+    },
+    "category_bento_grid": {
+      "container": "grid grid-cols-1 md:grid-cols-8 lg:grid-cols-12 gap-6",
+      "magnetic_card": "col-span-full md:col-span-8 lg:col-span-8 row-span-2 min-h-[400px]",
+      "modular_card": "col-span-full md:col-span-4 lg:col-span-4 row-span-1 min-h-[200px]",
+      "profile_card": "col-span-full md:col-span-4 lg:col-span-4 row-span-1 min-h-[200px]",
+      "retail_card": "col-span-full md:col-span-6 lg:col-span-6 min-h-[250px]",
+      "supermarket_card": "col-span-full md:col-span-6 lg:col-span-6 min-h-[250px]",
+      "card_style": "group relative overflow-hidden bg-card border border-border/40 cursor-pointer flex flex-col justify-end p-8",
+      "image_overlay": "absolute inset-0 bg-black/40 transition-opacity duration-500 group-hover:bg-black/20 z-10",
+      "image_behavior": "absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-105 z-0",
+      "text_content": "relative z-20 flex flex-col gap-2"
+    },
+    "family_section": {
+      "container": "mt-24 md:mt-32 flex flex-col gap-8",
+      "header": "flex flex-col md:flex-row justify-between items-start md:items-end gap-6 border-b border-border/40 pb-6",
+      "search_bar": "relative w-full md:w-96. Use a dark input with 1px border-border/40, focus:border-accent, bg-transparent.",
+      "grid": "grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"
+    },
+    "family_card": {
+      "style": "bg-transparent border border-border/40 hover:border-accent/50 transition-colors duration-300 flex flex-col",
+      "image_container": "aspect-[4/3] bg-card/50 relative overflow-hidden flex items-center justify-center p-6",
+      "content": "p-6 flex flex-col gap-4",
+      "stats_grid": "grid grid-cols-3 gap-4 py-4 border-y border-border/20",
+      "stat_item": "flex flex-col gap-1",
+      "stat_value": "text-lg font-mono text-white",
+      "stat_label": "text-[10px] uppercase tracking-wider text-muted-foreground",
+      "cta_button": "w-full py-4 text-xs uppercase tracking-[0.15em] border border-border hover:bg-white hover:text-black transition-colors duration-300 flex justify-center items-center gap-2"
+    }
+  },
+  "media": {
+    "images": {
+      "magnetic_systems": "https://images.pexels.com/photos/3747103/pexels-photo-3747103.jpeg",
+      "modular_systems": "https://images.unsplash.com/photo-1599361744298-6fba1c0322c4",
+      "profile_systems": "https://images.pexels.com/photos/7511011/pexels-photo-7511011.jpeg",
+      "retail_systems": "https://images.unsplash.com/photo-1604066867775-43f48e3957d8",
+      "supermarket_systems": "https://images.pexels.com/photos/36344746/pexels-photo-36344746.jpeg",
+      "hero_bg_abstract": "https://images.pexels.com/photos/7471155/pexels-photo-7471155.jpeg"
+    }
+  },
+  "motion": {
+    "interactions": "Use framer-motion to stagger the entrance of the Bento grid cards. Family cards should fade up on scroll.",
+    "hover_effects": "Focus on optical clarity. Image zooms slightly inside categories. Borders transition to a warmer hue (accent) to indicate interactivity."
+  },
+  "instructions_to_main_agent": [
+    "Redesign the /systems route (SystemsLanding.js) following a dark, architectural aesthetic.",
+    "Implement the 'Tetris' Bento grid for the 5 system categories at the top of the page.",
+    "The 5 categories are: 'Magnetic Systems' (active), 'Modular Systems', 'Profile Systems', 'Retail Systems', and 'Supermarket Systems'.",
+    "Use the provided image URLs in the `media.images` object for each category card background.",
+    "Manage active category state. By default, 'Magnetic Systems' is selected. Clicking a category card sets it as active.",
+    "Below the Bento grid, render a 'Families' section that dynamically shows the families of the currently active category.",
+    "Include a Search input to filter families within the active category.",
+    "For the future categories (Modular, Profile, Retail, Supermarket), display an empty state or 'Coming Soon' message in the Families section when selected.",
+    "For the Family cards, use a dense 'Mode B' style layout displaying technical counts (e.g., Fixtures, Tracks, Connectors counts) cleanly below the image, and a 'Configure System' CTA button.",
+    "Ensure all interactive elements have a `data-testid` attribute (e.g., data-testid='category-card-magnetic', data-testid='family-search-input').",
+    "Do NOT use the generic Shadcn Card component if it restricts custom layouts; prefer raw divs with Tailwind for the Bento grid to ensure strict 1px borders and precise overlays.",
+    "Maintain the dark theme classes consistently (`bg-background text-foreground` using the dark mode variables from index.css)."
+  ]
+}
